@@ -35,14 +35,17 @@ interface CreateTeamParams {
 // API 호출부 & 로그인 관리
 // ────────────────────────────────────────────
 
-const SignUpFuction = async (req_data : any) => {
+const SignUpFuction = async (req_data : any, dispatch: any) => {
   try{
     const res = await api.post(`/api/auth/signup`,req_data);
-    if (res.status == 200) {
-      console.log("Success")
+    if (res.status === 201 && res.data.access_token) {
+      dispatch(login({ user_id: res.data.user_id, token: res.data.access_token }));
+      return 1;
     }
+    return -1;
   } catch (err) {
     console.log(err);
+    return -1;
   }
 }
 
@@ -354,8 +357,12 @@ function LoginModal({
                 if (!user_id || !password) {
                   return;
                 }
-                logInFunction(dispatch, user_id, password);
-                closeModal(); // 로그인 성공 시 모달 닫기
+                const result = await logInFunction(dispatch, user_id, password);
+                if (result === 1) {
+                  closeModal();
+                } else {
+                  alert("이메일 또는 비밀번호가 올바르지 않습니다.");
+                }
               }}
               className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-500 text-white rounded-xl font-medium"
             >
@@ -530,6 +537,7 @@ function JoinTeamModal( { closeModal} : { closeModal : () => void}) {
 }
 
 function SignUpModal( {closeModal} : { closeModal : () => void }) {
+  const dispatch = useDispatch();
   const [ email, setEmail ] = useState("");
   const [ password, setPassword ] = useState("");
   const [ check_password, setCheckPassowrd ] = useState("");
@@ -629,8 +637,12 @@ function SignUpModal( {closeModal} : { closeModal : () => void }) {
                                     name: `${name}`,
                                     department: `${department}`,
                                     student_id: `${student_id}` }
-                SignUpFuction(req_data);
-                closeModal();
+                const result = await SignUpFuction(req_data, dispatch);
+                if (result === 1) {
+                  closeModal();
+                } else {
+                  setValidationError("회원가입에 실패했습니다. 다시 시도해주세요.");
+                }
               }}
               className="w-full py-3 bg-gradient-to-r from-blue-600 to-indigo-500 text-white rounded-xl font-medium"
             > 가입하기</button>
