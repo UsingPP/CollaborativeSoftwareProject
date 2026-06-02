@@ -1,12 +1,39 @@
-# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v3)
+# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v4)
 
-> 분석 기준일: 2026-05-27  
-> **v3 업데이트**: 1차 연동 구현 완료 반영  
+> 분석 기준일: 2026-06-02  
+> **v4 업데이트**: 로그인 500 수정 + status 값 정합 + Schedule 멤버 조회 수정  
+> **v3**: 1차 연동 구현 완료 반영  
 > 최신 반영 커밋:  
+> - `ab77c0b` / `1457320` — **로그인 500 수정 + status 값 정합** (2026-06-02)  
 > - `70b3729` — **JWT 인증 및 보안 강화** (2026-05-21)  
 > - `cf85fed` — **WebSocket + JWT 적용** (2026-05-21)  
 > 백엔드: [TeamTeam_backend/app/routers](file:///Users/jeongsupyo/Downloads/KHU/term_project/CloudComputing/TeamTeam_backend/app/routers)  
 > 프론트엔드: [CollaborativeSoftwareProject/src/app](file:///Users/jeongsupyo/Downloads/KHU/term_project/CloudComputing/CollaborativeSoftwareProject/src/app)
+
+---
+
+## 🆕 v4 변경사항 (2026-06-02)
+
+### 1. 로그인 500 에러 수정
+
+`POST /api/auth/login`이 500을 반환하던 문제를 수정했습니다. 원인은 Supabase에
+`refresh_tokens` 테이블이 없어 토큰 insert가 실패한 것이었고, 백엔드에서 `try/except`로
+방어 처리했습니다. (서버가 500을 반환하면 CORS 헤더가 빠져 프론트에는 CORS 에러로 보였음 →
+500이 사라지면 함께 해소)
+
+### 2. status 문자열 정합 (백엔드 기준으로 통일)
+
+프론트엔드가 백엔드와 다른 status 문자열을 쓰고 있어 표시/필터/토글이 어긋났습니다.
+
+| 도메인 | 백엔드 값(정답) | 수정 전 프론트 | 수정한 파일 |
+|---|---|---|---|
+| Task status | `To do` / `In progress` / `Done` | `pending` / `in-progress` / `completed` | [Tasks.tsx](file:///Users/jeongsupyo/Downloads/KHU/term_project/CloudComputing/CollaborativeSoftwareProject/src/app/pages/Tasks.tsx), [Dashboard.tsx](file:///Users/jeongsupyo/Downloads/KHU/term_project/CloudComputing/CollaborativeSoftwareProject/src/app/pages/Dashboard.tsx) |
+| Team status | `진행중` / `종료` | `completed` | [Dashboard.tsx](file:///Users/jeongsupyo/Downloads/KHU/term_project/CloudComputing/CollaborativeSoftwareProject/src/app/pages/Dashboard.tsx) |
+
+### 3. Schedule.tsx 팀원 조회 수정
+
+존재하지 않는 `GET /api/teams/{id}/members` 호출을 제거하고, 대시보드 API
+`GET /api/teams/{id}` 응답의 `members` 배열에서 팀원 이름을 추출하도록 변경했습니다.
 
 ---
 
