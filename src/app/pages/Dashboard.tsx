@@ -84,7 +84,7 @@ export function Dashboard() {
     if (!teamId || !confirm("팀 프로젝트를 종료 처리하시겠습니까?")) return;
     setIsEndingProject(true);
     try {
-      await api.patch(`/api/teams/${teamId}/status`, { status: "completed" });
+      await api.patch(`/api/teams/${teamId}/status`, { status: "종료" });
       await fetchDashboardData();
     } catch (error) {
       console.error("팀 상태 변경 실패:", error);
@@ -111,13 +111,13 @@ export function Dashboard() {
             <h1 className="text-3xl font-bold text-gray-900">
               {team?.team_name ?? team?.subject_name ?? "팀 대시보드"}
             </h1>
-            {team?.status === "completed" && (
+            {team?.status === "종료" && (
               <span className="text-xs px-2 py-1 bg-gray-100 text-gray-500 rounded-full font-medium">종료됨</span>
             )}
           </div>
           <p className="text-slate-500 text-sm">{team?.subject_name} · 마감일: {team?.deadline ?? "-"}</p>
         </div>
-        {isLeader && team?.status !== "completed" && (
+        {isLeader && team?.status !== "종료" && (
           <button
             onClick={handleEndProject}
             disabled={isEndingProject}
@@ -183,11 +183,11 @@ export function Dashboard() {
                   <div className="flex justify-between items-start mb-1">
                     <p className="font-medium text-gray-900 text-sm truncate flex-1 mr-2">{task.task_name}</p>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
-                      task.status === "completed" ? "bg-green-100 text-green-700" :
-                      task.status === "in-progress" ? "bg-amber-100 text-amber-700" :
+                      task.status === "Done" ? "bg-green-100 text-green-700" :
+                      task.status === "In progress" ? "bg-amber-100 text-amber-700" :
                       "bg-gray-100 text-gray-600"
                     }`}>
-                      {task.status === "completed" ? "완료" : task.status === "in-progress" ? "진행 중" : "대기"}
+                      {task.status === "Done" ? "완료" : task.status === "In progress" ? "진행 중" : "대기"}
                     </span>
                   </div>
                 </div>

@@ -21,12 +21,12 @@ interface CreateTaskParams {
 }
 
 const DUMP_TASKS: Task[] = [
-  { id: 1, team_id: 1, assignee_id: 10, assignee_name: "박미소", task_name: "UI 디자인 초안 제출", due_date: "2026-03-16", status: "in-progress", created_at: "", updated_at: "" },
-  { id: 2, team_id: 1, assignee_id: 11, assignee_name: "송희경", task_name: "데이터베이스 스키마 설계", due_date: "2026-03-17", status: "in-progress", created_at: "", updated_at: "" },
-  { id: 3, team_id: 1, assignee_id: 12, assignee_name: "고명주", task_name: "API 명세서 작성", due_date: "2026-03-18", status: "pending", created_at: "", updated_at: "" },
-  { id: 4, team_id: 1, assignee_id: 13, assignee_name: "오소원", task_name: "프론트엔드 개발", due_date: "2026-03-20", status: "in-progress", created_at: "", updated_at: "" },
-  { id: 5, team_id: 1, assignee_id: 14, assignee_name: "민지원", task_name: "테스트 케이스 작성", due_date: "2026-03-19", status: "pending", created_at: "", updated_at: "" },
-  { id: 6, team_id: 1, assignee_id: 15, assignee_name: "이채현", task_name: "발표 자료 제작", due_date: "2026-03-18", status: "completed", created_at: "", updated_at: "" },
+  { id: 1, team_id: 1, assignee_id: 10, assignee_name: "박미소", task_name: "UI 디자인 초안 제출", due_date: "2026-03-16", status: "In progress", created_at: "", updated_at: "" },
+  { id: 2, team_id: 1, assignee_id: 11, assignee_name: "송희경", task_name: "데이터베이스 스키마 설계", due_date: "2026-03-17", status: "In progress", created_at: "", updated_at: "" },
+  { id: 3, team_id: 1, assignee_id: 12, assignee_name: "고명주", task_name: "API 명세서 작성", due_date: "2026-03-18", status: "To do", created_at: "", updated_at: "" },
+  { id: 4, team_id: 1, assignee_id: 13, assignee_name: "오소원", task_name: "프론트엔드 개발", due_date: "2026-03-20", status: "In progress", created_at: "", updated_at: "" },
+  { id: 5, team_id: 1, assignee_id: 14, assignee_name: "민지원", task_name: "테스트 케이스 작성", due_date: "2026-03-19", status: "To do", created_at: "", updated_at: "" },
+  { id: 6, team_id: 1, assignee_id: 15, assignee_name: "이채현", task_name: "발표 자료 제작", due_date: "2026-03-18", status: "Done", created_at: "", updated_at: "" },
 ];
 
 export function Tasks() {
@@ -43,7 +43,7 @@ export function Tasks() {
   const [newTitle, setNewTitle] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
 
-  const currentUser = localStorage.getItem("user_name") || "오소원";
+  const currentUser = localStorage.getItem("user_name") || localStorage.getItem("userName") || "오소원";
 
   const getAuthHeaders = () => {
     const token = localStorage.getItem("token") || localStorage.getItem("access_token");
@@ -82,7 +82,7 @@ export function Tasks() {
       const fakeNewTask: Task = {
         id: Date.now(), team_id: Number(currentTeamId), assignee_id: 0,
         assignee_name: currentUser, task_name: params.task_name,
-        due_date: params.due_date, status: "pending",
+        due_date: params.due_date, status: "To do",
         created_at: new Date().toISOString(), updated_at: new Date().toISOString()
       };
       setTasks(prev => [...prev, fakeNewTask]);
@@ -91,9 +91,9 @@ export function Tasks() {
   };
 
   const handleToggleStatus = async (id: number, currentStatus: string) => {
-    let nextStatus = "pending";
-    if (currentStatus === "pending") nextStatus = "in-progress";
-    else if (currentStatus === "in-progress") nextStatus = "completed";
+    let nextStatus = "To do";
+    if (currentStatus === "To do") nextStatus = "In progress";
+    else if (currentStatus === "In progress") nextStatus = "Done";
 
     const targetTask = tasks.find(t => t.id === id);
     if (!targetTask) return;
@@ -108,14 +108,14 @@ export function Tasks() {
   const displayedTasks = filterMyTasks ? tasks.filter(t => t.assignee_name === currentUser) : tasks;
 
   const getStatusColor = (status: string) => {
-    if (status === "completed") return "bg-green-100 text-green-800";
-    if (status === "in-progress") return "bg-amber-100 text-amber-800";
+    if (status === "Done") return "bg-green-100 text-green-800";
+    if (status === "In progress") return "bg-amber-100 text-amber-800";
     return "bg-orange-100 text-orange-700";
   };
 
   const getStatusText = (status: string) => {
-    if (status === "completed") return "완료";
-    if (status === "in-progress") return "진행 중";
+    if (status === "Done") return "완료";
+    if (status === "In progress") return "진행 중";
     return "진행 전";
   };
 
@@ -129,15 +129,15 @@ export function Tasks() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
         <div className="bg-white rounded-2xl p-6 border border-blue-100">
           <div className="text-sm text-gray-600 mb-1">진행 전</div>
-          <div className="text-3xl font-bold text-orange-600">{tasks.filter(t => t.status === 'pending').length}</div>
+          <div className="text-3xl font-bold text-orange-600">{tasks.filter(t => t.status === 'To do').length}</div>
         </div>
         <div className="bg-white rounded-2xl p-6 border border-blue-100">
           <div className="text-sm text-gray-600 mb-1">진행 중</div>
-          <div className="text-3xl font-bold text-amber-600">{tasks.filter(t => t.status === 'in-progress').length}</div>
+          <div className="text-3xl font-bold text-amber-600">{tasks.filter(t => t.status === 'In progress').length}</div>
         </div>
         <div className="bg-white rounded-2xl p-6 border border-blue-100">
           <div className="text-sm text-gray-600 mb-1">완료</div>
-          <div className="text-3xl font-bold text-green-600">{tasks.filter(t => t.status === 'completed').length}</div>
+          <div className="text-3xl font-bold text-green-600">{tasks.filter(t => t.status === 'Done').length}</div>
         </div>
         <div className="bg-white rounded-2xl p-6 border border-blue-100">
           <div className="text-sm text-gray-600 mb-1">전체</div>

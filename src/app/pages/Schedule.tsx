@@ -47,7 +47,7 @@ export function Schedule() {
     setIsMembersLoading(true);
     try {
       const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      const response = await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}/members`, {
+      const response = await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}`, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
@@ -56,8 +56,9 @@ export function Schedule() {
       });
       if (!response.ok) throw new Error("팀원 정보를 불러오지 못했습니다.");
       const data = await response.json();
-      if (Array.isArray(data)) {
-        setTeamMembers(data.map((m: any) => typeof m === "string" ? m : m.name || m.user_name));
+      const membersList = data.members ?? [];
+      if (Array.isArray(membersList) && membersList.length > 0) {
+        setTeamMembers(membersList.map((m: any) => m.user?.name || m.name || m.user_name || "알 수 없음"));
       } else {
         setTeamMembers(DUMP_MEMBERS);
       }
