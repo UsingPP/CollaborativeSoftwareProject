@@ -1,7 +1,81 @@
-# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v4)
+# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v5)
 
-> 분석 기준일: 2026-06-02  
-> **v4 업데이트**: 로그인 500 수정 + status 값 정합 + Schedule 멤버 조회 수정  
+> 분석 기준일: 2026-06-05
+> **v5 업데이트**: 현재 버그 섹션 추가, CORS/422 에러 원인 분석
+> **v4 업데이트**: 로그인 500 수정 + status 값 정합 + Schedule 멤버 조회 수정
+
+---
+
+## 🔴 현재 버그 (고쳐야 할 것)
+
+### [Critical] 로그인 CORS 에러
+
+**증상**: S3 프론트에서 로그인 시도 시 브라우저 콘솔 `No 'Access-Control-Allow-Origin' header`
+
+**원인**: EC2 컨테이너가 구버전으로 실행 중 (`CORS_ORIGINS=*` + `allow_credentials=True` 조합은 브라우저 차단)
+
+**수정 위치**: 코드 변경 불필요 — EC2 컨테이너 재배포로 해결
+```bash
+# EC2 SSH 접속 후
+docker compose pull && docker compose up -d
+```
+
+---
+
+### [Critical] 로그인 422 에러
+
+**증상**: 로그인 시 서버 422 Unprocessable Entity
+
+**원인**: [MainPage.tsx:343](../src/app/pages/MainPage.tsx) 로그인 input placeholder가 "아이디"인데, 백엔드 `LoginRequest.email`은 `EmailStr` — 이메일 형식 아닌 값 입력 시 FastAPI 422 반환
+
+**수정 방법**: `MainPage.tsx` `LoginModal`의 input placeholder를 "이메일"로 변경
+
+---
+
+### [Critical] 비밀번호 콘솔 노출
+
+**파일**: [MainPage.tsx:54](../src/app/pages/MainPage.tsx)
+
+```ts
+// 제거 필요
+console.log({ email: `${user_id}`, password: `${password}` });
+```
+
+---
+
+### [High] 대시보드 인증 가드 없음
+
+**파일**: [DashboardLayout.tsx](../src/app/components/DashboardLayout.tsx)
+
+비로그인 상태로 `/team/1`을 직접 URL 입력해도 대시보드가 열림. `useSelector(isLoggedIn)` 체크 후 미로그인이면 `/`로 navigate 추가 필요.
+
+---
+
+### [High] 빈 팀 목록 → 더미 데이터 표시
+
+**파일**: [DashboardLayout.tsx:58-73](../src/app/components/DashboardLayout.tsx)
+
+```ts
+if (teams.length === 0) throw new Error("에러가 발생했습니다!");
+// catch에서 dumpTeams (하드코딩 더미)로 대체
+```
+
+신규 유저(팀 없음)도 더미 팀을 보게 됨. `teams.length === 0` throw 제거하고 "참여 중인 팀이 없습니다" UI로 처리 필요.
+
+---
+
+### [Medium] 디버그 코드 잔류
+
+**파일**: [DashboardLayout.tsx:57,69](../src/app/components/DashboardLayout.tsx)
+
+```ts
+console.log(teams);   // 57번째 줄
+console.log(1);       // 69번째 줄
+```
+
+---
+
+
 > **v3**: 1차 연동 구현 완료 반영  
 > 최신 반영 커밋:  
 > - `ab77c0b` / `1457320` — **로그인 500 수정 + status 값 정합** (2026-06-02)  

@@ -51,7 +51,6 @@ const SignUpFuction = async (req_data : any, dispatch: any) => {
 
 const logInFunction = async (dispatch: any, user_id : string, password : string) => {
   try{
-    console.log({ email : `${user_id}`, password : `${password}`});
     const res = await api.post(`/api/auth/login`, { email : `${user_id}`, password : `${password}`});
     if ( res.data.access_token ) {
         const token = res.data.access_token;
@@ -338,8 +337,8 @@ function LoginModal({
             <h2 className="text-2xl font-bold text-gray-900 mb-6">로그인</h2>
 
             <input
-              type="text"
-              placeholder="아이디"
+              type="email"
+              placeholder="이메일 (example@email.com)"
               value={user_id}
               onChange={(e) => setUserId(e.target.value)}
               className="w-full border border-blue-200 rounded-xl px-4 py-3 mb-3 outline-none focus:border-blue-500"
