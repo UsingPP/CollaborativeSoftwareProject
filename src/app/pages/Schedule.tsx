@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router";
+import api from "../store/api";
 import {
   Calendar,
   Clock,
@@ -13,22 +14,14 @@ import {
 } from "lucide-react";
 
 export function Schedule() {
-  const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE_URL as string) || "http://localhost:8000";
   const { teamId } = useParams<{ teamId: string }>();
-  const currentTeamId = teamId || "3";
 
   const [currentDate, setCurrentDate] = useState(new Date());
 
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [isMembersLoading, setIsMembersLoading] = useState(false);
 
-  const DUMP_MEMBERS = ["박미소", "송희경", "고명주", "오소원", "민지원", "이채현"];
-
-  const [meetings, setMeetings] = useState([
-    { id: 1, date: "2026-03-16", time: "16:00", title: "중간 점검 회의", description: "진행 상황 공유 및 이슈 논의" },
-    { id: 2, date: "2026-03-18", time: "14:00", title: "발표 자료 검토", description: "최종 발표 자료 피드백" },
-    { id: 3, date: "2026-03-19", time: "14:00", title: "최종 발표", description: "프로젝트 최종 발표 및 시연" },
-  ]);
+  const [meetings, setMeetings] = useState<{ id: number; date: string; time: string; title: string; description: string }[]>([]);
 
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [availability, setAvailability] = useState<Record<string, boolean>>({});
@@ -39,31 +32,23 @@ export function Schedule() {
   const [showAiModal, setShowAiModal] = useState(false);
 
   const [aiGoal, setAiGoal] = useState("");
-  const [aiDeadline, setAiDeadline] = useState("2026-06-15");
+  const [aiDeadline, setAiDeadline] = useState("");
   const [aiTaskInput, setAiTaskInput] = useState("");
   const [aiTaskList, setAiTaskList] = useState<string[]>([]);
 
   const fetchTeamMembers = async () => {
+    if (!teamId) return;
     setIsMembersLoading(true);
     try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      const response = await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        }
-      });
-      if (!response.ok) throw new Error("팀원 정보를 불러오지 못했습니다.");
-      const data = await response.json();
-      const membersList = data.members ?? [];
-      if (Array.isArray(membersList) && membersList.length > 0) {
+      const res = await api.get(`/api/teams/${teamId}`);
+      const membersList = res.data?.members ?? [];
+      if (Array.isArray(membersList)) {
         setTeamMembers(membersList.map((m: any) => m.user?.name || m.name || m.user_name || "알 수 없음"));
       } else {
-        setTeamMembers(DUMP_MEMBERS);
+        setTeamMembers([]);
       }
     } catch {
-      setTeamMembers(DUMP_MEMBERS);
+      setTeamMembers([]);
     } finally {
       setIsMembersLoading(false);
     }
@@ -71,7 +56,7 @@ export function Schedule() {
 
   useEffect(() => {
     fetchTeamMembers();
-  }, [currentTeamId]);
+  }, [teamId]);
 
   const daysOfWeek = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -113,29 +98,24 @@ export function Schedule() {
   const availableMembers = selectedDateStr != null ? teamMembers.filter(m => availability[`${selectedDateStr}-${m}`]) : [];
 
   const handleRequestAiSchedule = async () => {
-    if (!aiGoal || aiTaskList.length === 0) {
-      alert("최종 목표와 할 일 리스트를 입력해주세요.");
+    if (!teamId) return;
+    if (!aiGoal || !aiDeadline || aiTaskList.length === 0) {
+      alert("최종 목표, 마감일, 할 일 리스트를 모두 입력해주세요.");
       return;
     }
     setIsAiLoading(true);
     try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      const response = await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}/ai-sessions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        },
-        body: JSON.stringify({ goal: aiGoal, deadline: aiDeadline, tasks: aiTaskList })
-      });
-      const data = await response.json();
-      // 백엔드는 'id' 필드로 반환 (data.sessionId 아님)
-      const fetchedSessionId = String(data.id || "3");
+      // 백엔드는 'id' 필드로 세션 ID를 반환한다.
+      const res = await api.post(`/api/teams/${teamId}/ai-sessions`, { goal: aiGoal, deadline: aiDeadline, tasks: aiTaskList });
+      const fetchedSessionId = res.data?.id != null ? String(res.data.id) : null;
+      if (!fetchedSessionId) {
+        alert("AI 스케줄 생성에 실패했습니다.");
+        return;
+      }
       setSessionId(fetchedSessionId);
       await handleFetchAiSchedule(fetchedSessionId);
     } catch {
-      setSessionId("3");
-      await handleFetchAiSchedule("3");
+      alert("AI 스케줄 생성에 실패했습니다. 잠시 후 다시 시도해주세요.");
     } finally {
       setIsAiLoading(false);
     }
@@ -143,38 +123,24 @@ export function Schedule() {
 
   const handleFetchAiSchedule = async (id: string) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/ai-sessions/${id}`);
-      const data = await response.json();
-      if (data && data.tasks) {
-        setAiTasks(data.tasks);
+      const res = await api.get(`/api/ai-sessions/${id}`);
+      const tasks = res.data?.tasks;
+      if (Array.isArray(tasks) && tasks.length > 0) {
+        setAiTasks(tasks);
+        setShowAiModal(true);
       } else {
-        setAiTasks([
-          { task_name: "DB 스키마 설계", due_date: "2026-05-25" },
-          { task_name: "API 엔드포인트 구현", due_date: "2026-06-01" },
-        ]);
+        alert("AI가 생성한 일정이 없습니다.");
       }
-      setShowAiModal(true);
     } catch {
-      setAiTasks([
-        { task_name: "DB 스키마 설계", due_date: "2026-05-25" },
-        { task_name: "API 엔드포인트 구현", due_date: "2026-06-01" },
-      ]);
-      setShowAiModal(true);
+      alert("AI 일정을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
     }
   };
 
   const handleConfirmAiSchedule = async () => {
+    if (!sessionId) return;
     try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      await fetch(`${API_BASE_URL}/api/ai-sessions/${sessionId}/confirm`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        },
-        body: JSON.stringify({
-          tasks: aiTasks.map(t => ({ task_name: t.task_name, due_date: t.due_date }))
-        })
+      await api.post(`/api/ai-sessions/${sessionId}/confirm`, {
+        tasks: aiTasks.map(t => ({ task_name: t.task_name, due_date: t.due_date }))
       });
       const convertedMeetings = aiTasks.map((task, index) => ({
         id: Date.now() + index,
@@ -189,22 +155,17 @@ export function Schedule() {
       setAiTaskList([]);
       alert("AI 추천 일정이 성공적으로 등록되었습니다.");
     } catch {
-      setShowAiModal(false);
+      alert("일정 확정에 실패했습니다. 잠시 후 다시 시도해주세요.");
     }
   };
 
   const handleRejectAiSchedule = async () => {
-    try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      await fetch(`${API_BASE_URL}/api/ai-sessions/${sessionId}/reject`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        },
-      });
-    } catch {
-      // 기각 실패해도 모달 닫기
+    if (sessionId) {
+      try {
+        await api.post(`/api/ai-sessions/${sessionId}/reject`);
+      } catch {
+        // 기각 요청이 실패해도 모달은 닫는다.
+      }
     }
     setShowAiModal(false);
     setAiGoal("");
@@ -288,17 +249,12 @@ export function Schedule() {
             <button
               disabled={selectedDay == null}
               onClick={async () => {
-                if (!selectedDateStr || selectedDay == null) return;
+                if (!selectedDateStr || selectedDay == null || !teamId) return;
                 const nextTitle = "회의 일정 생성";
                 const nextDescription = availableMembers.length > 0 ? `가능자: ${availableMembers.join(", ")}` : "가능자 없음(기본 일정)";
                 try {
-                  const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-                  await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}/meetings`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", ...(token && { "Authorization": `Bearer ${token}` }) },
-                    body: JSON.stringify({ date: selectedDateStr, title: nextTitle, description: nextDescription, time: "14:00" })
-                  });
-                } catch { /* ignore */ }
+                  await api.post(`/api/teams/${teamId}/meetings`, { date: selectedDateStr, title: nextTitle, description: nextDescription, time: "14:00" });
+                } catch { /* 회의 저장 API가 실패해도 로컬 표시는 유지 */ }
                 setMeetings(prev => {
                   const nextId = prev.length > 0 ? Math.max(...prev.map(m => m.id)) + 1 : 1;
                   return [{ id: nextId, date: selectedDateStr, time: "14:00", title: nextTitle, description: nextDescription }, ...prev];

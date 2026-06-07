@@ -17,7 +17,7 @@ interface FileStorageProps {
 
 export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
   const { teamId: routeTeamId } = useParams<{ teamId: string }>();
-  const teamId = propsTeamId || routeTeamId || "3";
+  const teamId = propsTeamId || routeTeamId;
 
   const [files, setFiles] = useState<ReferenceFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -34,6 +34,7 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
   };
 
   const fetchFiles = async () => {
+    if (!teamId) return;
     setIsLoading(true);
     try {
       const res = await api.get(`/api/teams/${teamId}/references`);
@@ -54,7 +55,7 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
   };
 
   const handleSubmit = async () => {
-    if (!fileName.trim() || !fileUrl.trim()) return;
+    if (!fileName.trim() || !fileUrl.trim() || !teamId) return;
     setIsSubmitting(true);
     try {
       await api.post(`/api/teams/${teamId}/references`, { file_name: fileName.trim(), file_url: fileUrl.trim() });

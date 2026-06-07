@@ -44,7 +44,6 @@ const SignUpFuction = async (req_data : any, dispatch: any) => {
     }
     return -1;
   } catch (err) {
-    console.log(err);
     return -1;
   }
 }
@@ -58,12 +57,9 @@ const logInFunction = async (dispatch: any, user_id : string, password : string)
         await dispatch(login({ user_id : user, token : token }));
         return 1;
     }
-    console.log("No exist token");
     return -1;
   } catch ( err ) {
-    console.log(`Login Failure`);
-    return -1
-
+    return -1;
   }
 };
 
@@ -72,15 +68,10 @@ export const fetchMyteams = async () : Promise<Team[]> => {
   const res = await api.get(`/api/teams`);
 
   if (Array.isArray(res.data)) {
-    //console.log(res.data);
     return res.data;
   }
-  else {
-    console.log("팀 목록이 없습니다.");
-    return [];
-  }
+  return [];
 } catch (err) {
-  console.log("팀 목록을 서버에서 가져오지 못했습니다.");
   return [];
 }
 };
@@ -115,34 +106,6 @@ const joinNewTeam = async (team_code  : string) => {
     return -1;
   }
 };
-
-
-// ────────────────────────────────────────────
-// 더미 데이터
-// ────────────────────────────────────────────
-const MY_TEAMS: Team[] = [
-  {
-    id: 1,
-    subject_name: "클라우드 컴퓨팅 팀프로젝트",
-  },
-  {
-    id: 2,
-    subject_name: "운영체제 팀플",
-  },
-  {
-    id: 3,
-    subject_name: "쿠피사이트 개발",
-
-  },
-];
-
-const CreateTeamParamsDump : Team = {
-    team_name: "프로젝트 팀 A",
-    subject_name: "소프트웨어공학",
-    invite_code: "ABC123",
-    //deadline: "2025-12-31",
-    leader_id: 1
-}
 
 
 // ────────────────────────────────────────────

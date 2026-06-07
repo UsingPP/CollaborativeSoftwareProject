@@ -207,8 +207,8 @@ export function Dashboard() {
               <p className="text-sm text-gray-400">팀원 정보가 없습니다.</p>
             ) : (
               members.map((member: any) => {
-                const name = member.user_name || member.name || "알 수 없음";
-                const id = member.user_id || member.id;
+                const name = member.user?.name || member.user_name || member.name || "알 수 없음";
+                const id = member.user_id || member.user?.id || member.id;
                 const isTeamLeader = team && String(team.leader_id) === String(id);
                 return (
                   <div key={id} className="flex items-center gap-3">

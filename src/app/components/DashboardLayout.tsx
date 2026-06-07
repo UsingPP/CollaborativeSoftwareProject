@@ -2,17 +2,11 @@ import { useEffect, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate, useParams } from "react-router";
 import { Home, Bell, Calendar, ListTodo, FolderOpen, MessageCircle, Star, ChevronDown, Check, Palette } from "lucide-react";
 import { useTheme, themes } from "../contexts/ThemeContext";
-import { login, logout } from "../store/authSlice";
 import { RootState } from "../store";
 import { Team } from "../types/tpyes";
-import { useDispatch, UseDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { fetchMyteams } from "../pages/MainPage";
-
-const TEAMS = [
-  { id: 1, name: "웹 개발 프로젝트" },
-  { id: 2, name: "모바일 앱 프로젝트" },
-  { id: 3, name: "데이터 분석 프로젝트" },
-];
+import api from "../store/api";
 
 const THEME_COLORS: Record<string, string> = {
   blue: "bg-blue-500",
@@ -29,10 +23,12 @@ export function DashboardLayout() {
 
   const { theme, setThemeName } = useTheme();
 
+  const isLoggedIn = useSelector((state: RootState) => state.auth.isLoggedIn);
+
   const [myTeams, setMyteams] = useState<Team[]>([]);
-
   const [selectedTeam, setSelectedTeam] = useState<Team | null>(null);
-
+  const [isLoading, setIsLoading] = useState(true);
+  const [userName, setUserName] = useState("");
 
   const [showTeamDropdown, setShowTeamDropdown] = useState(false);
 
@@ -47,39 +43,78 @@ export function DashboardLayout() {
     { path: `/team/${teamId}/evaluation`, icon: Star, label: "상호 평가" },
   ];
 
-  
-  const dumpTeams : Team[] = [ {id : 1, subject_name : "1번 과목"}, {id : 2, subject_name : "2번 과목"} ];
+  // 비로그인 상태로 대시보드에 직접 접근하면 메인으로 돌려보낸다.
+  useEffect(() => {
+    if (!isLoggedIn) {
+      navigate("/");
+    }
+  }, [isLoggedIn, navigate]);
+
+  // 사이드바 프로필에 표시할 내 이름을 서버에서 가져온다.
+  useEffect(() => {
+    let cancelled = false;
+    const loadUser = async () => {
+      try {
+        const res = await api.get("/api/users/me");
+        if (!cancelled) setUserName(res.data?.name ?? "");
+      } catch {
+        if (!cancelled) setUserName("");
+      }
+    };
+    loadUser();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
-    const fatchTeams = async () => {
+    let cancelled = false;
+    const loadTeams = async () => {
+      setIsLoading(true);
       try {
         const teams = await fetchMyteams();
-        console.log(teams);
-        if (teams.length === 0) {
-          throw new Error("에러가 발생했습니다!");
-        }
+        if (cancelled) return;
         setMyteams(teams);
-
-        const currentTeam = teams.find(team => String(team.id) === String(teamId));
-
-        if (currentTeam) {
-          setSelectedTeam(currentTeam);
-        }
-      } catch (err) { 
-        console.log(1);
-        setMyteams(dumpTeams);
-        const currentTeam =  dumpTeams[0];
+        const currentTeam = teams.find(team => String(team.id) === String(teamId)) ?? null;
         setSelectedTeam(currentTeam);
-       }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
     };
-    fatchTeams();
-  }, [teamId]
-  );
+    loadTeams();
+    return () => { cancelled = true; };
+  }, [teamId]);
 
 
-   if (!selectedTeam) {
-     return <div className="p-8 text-center text-slate-500">데이터를 불러오는 중입니다...</div>; 
-   }
+  if (isLoading) {
+    return <div className="p-8 text-center text-slate-500">데이터를 불러오는 중입니다...</div>;
+  }
+
+  // 참여 중인 팀이 없을 때: 더미 데이터로 채우지 않고 안내 UI를 보여준다.
+  if (myTeams.length === 0) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center bg-slate-50 text-center px-6">
+        <div className="text-5xl mb-4">🐻</div>
+        <h2 className="text-xl font-semibold text-slate-800 mb-2">참여 중인 팀이 없습니다</h2>
+        <p className="text-sm text-slate-500 mb-6">메인 페이지에서 팀을 만들거나 초대 코드로 참여해보세요.</p>
+        <Link to="/" className="px-5 py-2.5 bg-blue-600 text-white rounded-full text-sm font-medium hover:bg-blue-700 transition-colors">
+          메인으로 이동
+        </Link>
+      </div>
+    );
+  }
+
+  // URL의 teamId가 내 팀 목록에 없을 때(존재하지 않거나 권한 없음).
+  if (!selectedTeam) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center bg-slate-50 text-center px-6">
+        <div className="text-5xl mb-4">🐻</div>
+        <h2 className="text-xl font-semibold text-slate-800 mb-2">팀을 찾을 수 없습니다</h2>
+        <p className="text-sm text-slate-500 mb-6">존재하지 않거나 접근 권한이 없는 팀입니다.</p>
+        <Link to="/" className="px-5 py-2.5 bg-blue-600 text-white rounded-full text-sm font-medium hover:bg-blue-700 transition-colors">
+          메인으로 이동
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen bg-slate-50 flex overflow-hidden">
@@ -185,7 +220,7 @@ export function DashboardLayout() {
               🐻
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium text-slate-700 truncate">박미소</p>
+              <p className="text-sm font-medium text-slate-700 truncate">{userName || "내 프로필"}</p>
               <p className="text-xs text-slate-400 truncate">내 프로필</p>
             </div>
           </Link>

@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { Pin, Bell, Plus, X } from "lucide-react";
 import api from "../store/api";
 import { useParams } from "react-router";
+import { useSelector } from "react-redux";
+import { RootState } from "../store";
 
 type Announcement = {
   id: number;
@@ -54,9 +56,25 @@ const fetchDetailAnnouncementData = async (notice_id: string) => {
 export function Announcements() {
   const params = useParams();
   const teamId = params.teamId ?? "";
+  const myUserId = useSelector((state: RootState) => state.auth.userId);
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
+  const [isLeader, setIsLeader] = useState(false);
+
+  // 현재 사용자가 이 팀의 팀장인지 서버에서 확인해 공지 작성 버튼 노출을 결정한다.
+  useEffect(() => {
+    if (!teamId) return;
+    let cancelled = false;
+    api.get(`/api/teams/${teamId}`)
+      .then(res => {
+        if (cancelled) return;
+        const team = res.data?.team ?? res.data;
+        setIsLeader(String(team?.leader_id) === String(myUserId));
+      })
+      .catch(() => { if (!cancelled) setIsLeader(false); });
+    return () => { cancelled = true; };
+  }, [teamId, myUserId]);
 
   const loadAnnouncements = async () => {
     if (!teamId) return;
@@ -92,8 +110,6 @@ export function Announcements() {
   const [showForm, setShowForm] = useState(false);
   const [formTitle, setFormTitle] = useState("");
   const [formContent, setFormContent] = useState("");
-
-  const isLeader = true;
 
   const handleSubmit = async () => {
     if (!formTitle.trim() || !formContent.trim() || !teamId) return;

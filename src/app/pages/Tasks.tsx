@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from 'axios';
+import api from "../store/api";
 import { Plus, Filter, X } from "lucide-react";
 import { useParams } from "react-router";
 
@@ -20,20 +20,8 @@ interface CreateTaskParams {
   due_date: string;
 }
 
-const DUMP_TASKS: Task[] = [
-  { id: 1, team_id: 1, assignee_id: 10, assignee_name: "박미소", task_name: "UI 디자인 초안 제출", due_date: "2026-03-16", status: "In progress", created_at: "", updated_at: "" },
-  { id: 2, team_id: 1, assignee_id: 11, assignee_name: "송희경", task_name: "데이터베이스 스키마 설계", due_date: "2026-03-17", status: "In progress", created_at: "", updated_at: "" },
-  { id: 3, team_id: 1, assignee_id: 12, assignee_name: "고명주", task_name: "API 명세서 작성", due_date: "2026-03-18", status: "To do", created_at: "", updated_at: "" },
-  { id: 4, team_id: 1, assignee_id: 13, assignee_name: "오소원", task_name: "프론트엔드 개발", due_date: "2026-03-20", status: "In progress", created_at: "", updated_at: "" },
-  { id: 5, team_id: 1, assignee_id: 14, assignee_name: "민지원", task_name: "테스트 케이스 작성", due_date: "2026-03-19", status: "To do", created_at: "", updated_at: "" },
-  { id: 6, team_id: 1, assignee_id: 15, assignee_name: "이채현", task_name: "발표 자료 제작", due_date: "2026-03-18", status: "Done", created_at: "", updated_at: "" },
-];
-
 export function Tasks() {
   const { teamId } = useParams<{ teamId: string }>();
-  const currentTeamId = teamId || "1";
-
-  const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE_URL as string) || "http://localhost:8000";
 
   const [filterMyTasks, setFilterMyTasks] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -43,50 +31,44 @@ export function Tasks() {
   const [newTitle, setNewTitle] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
 
-  const currentUser = localStorage.getItem("user_name") || localStorage.getItem("userName") || "오소원";
+  // "내 업무" 필터에 쓸 현재 사용자 이름은 서버에서 가져온다.
+  const [currentUser, setCurrentUser] = useState("");
 
-  const getAuthHeaders = () => {
-    const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-    return {
-      headers: {
-        "Content-Type": "application/json",
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
-    };
-  };
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/api/users/me")
+      .then(res => { if (!cancelled) setCurrentUser(res.data?.name ?? ""); })
+      .catch(() => { if (!cancelled) setCurrentUser(""); });
+    return () => { cancelled = true; };
+  }, []);
 
   const fetchTasks = async () => {
+    if (!teamId) return;
     setIsLoading(true);
     try {
-      const res = await axios.get(`${API_BASE_URL}/api/teams/${currentTeamId}/tasks`, getAuthHeaders());
+      const res = await api.get(`/api/teams/${teamId}/tasks`);
       setTasks(Array.isArray(res.data) ? res.data : []);
     } catch {
-      setTasks(DUMP_TASKS);
+      setTasks([]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  useEffect(() => { fetchTasks(); }, [currentTeamId]);
+  useEffect(() => { fetchTasks(); }, [teamId]);
 
   const handleAddTask = async (e: React.SyntheticEvent) => {
     e.preventDefault();
+    if (!teamId) return;
     const params: CreateTaskParams = { task_name: newTitle, due_date: newDueDate };
     try {
-      await axios.post(`${API_BASE_URL}/api/teams/${currentTeamId}/tasks`, params, getAuthHeaders());
+      await api.post(`/api/teams/${teamId}/tasks`, params);
       await fetchTasks();
       setNewTitle("");
       setNewDueDate("");
       setIsModalOpen(false);
     } catch {
-      const fakeNewTask: Task = {
-        id: Date.now(), team_id: Number(currentTeamId), assignee_id: 0,
-        assignee_name: currentUser, task_name: params.task_name,
-        due_date: params.due_date, status: "To do",
-        created_at: new Date().toISOString(), updated_at: new Date().toISOString()
-      };
-      setTasks(prev => [...prev, fakeNewTask]);
-      setIsModalOpen(false);
+      alert("업무 추가에 실패했습니다. 잠시 후 다시 시도해주세요.");
     }
   };
 
@@ -100,9 +82,11 @@ export function Tasks() {
 
     const patchBody = { task_name: targetTask.task_name, due_date: targetTask.due_date, status: nextStatus };
     try {
-      await axios.patch(`${API_BASE_URL}/api/tasks/${id}`, patchBody, getAuthHeaders());
-    } catch { /* apply optimistically */ }
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, status: nextStatus } : t));
+      await api.patch(`/api/tasks/${id}`, patchBody);
+      setTasks(prev => prev.map(t => t.id === id ? { ...t, status: nextStatus } : t));
+    } catch {
+      alert("상태 변경에 실패했습니다. 잠시 후 다시 시도해주세요.");
+    }
   };
 
   const displayedTasks = filterMyTasks ? tasks.filter(t => t.assignee_name === currentUser) : tasks;

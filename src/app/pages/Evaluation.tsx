@@ -71,8 +71,8 @@ export function Evaluation() {
     { id: "score_participation", name: "참여도", description: "팀 활동에 얼마나 적극적으로 참여했는가" },
     { id: "score_responsibility", name: "책임감", description: "맡은 업무를 성실하게 수행했는가" },
     { id: "score_communication", name: "소통", description: "팀원들과 원활하게 소통했는가" },
-    { id: "score_collaboration", name: "소통", description: "팀원들과 원활하게 소통했는가" },
-    { id: "score_creativity", name: "소통", description: "팀원들과 원활하게 소통했는가" },
+    { id: "score_collaboration", name: "협업", description: "팀원들과 협력하여 함께 일했는가" },
+    { id: "score_creativity", name: "창의성", description: "창의적인 아이디어로 기여했는가" },
   ];
 
   const [ratings, setRatings] = useState<{ [key: string]: number }>({

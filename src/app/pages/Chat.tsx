@@ -28,7 +28,7 @@ const createChatRooms = async (team_id: string | undefined, chat_room_name: stri
   try {
     return await api.post(`/api/teams/${team_id}/chat-rooms`, { room_name: chat_room_name, member_ids });
   } catch (err) {
-    console.log(err);
+    return undefined;
   }
 };
 
@@ -58,7 +58,7 @@ const postMessage = async (room_id: string | undefined, message: string) => {
     const res = await api.post(`/api/chat-rooms/${room_id}/messages`, { message_content: message });
     return res.status;
   } catch (err) {
-    console.log(err);
+    return undefined;
   }
 };
 
@@ -78,7 +78,6 @@ const createAIPromptInRoom = async (room_id: string | undefined) => {
     const res = await api.post(`/api/chat-rooms/${room_id}/ai-prompt`, { room_id });
     return res.data;
   } catch (err) {
-    console.log(err);
     return null;
   }
 };
@@ -86,7 +85,7 @@ const createAIPromptInRoom = async (room_id: string | undefined) => {
 export function Chat() {
   const param = useParams();
   const myUserId = useSelector((state: RootState) => state.auth.userId);
-  const serverUrl = (import.meta as any).env?.VITE_SERVER_URL as string || "http://localhost:8000";
+  const serverUrl = (import.meta as any).env?.VITE_SERVER_URL as string;
 
   const [message, setMessage] = useState("");
   const [showNewChatModal, setShowNewChatModal] = useState(false);
@@ -315,9 +314,9 @@ export function Chat() {
                       onChange={e => toggleMember(String(member.user_id), e.target.checked)}
                     />
                     <div className="w-8 h-8 bg-gradient-to-br from-amber-600 to-orange-500 rounded-full flex items-center justify-center text-white text-sm font-semibold">
-                      {(member.name || member.user_name || "?").charAt(0)}
+                      {(member.user?.name || member.name || member.user_name || "?").charAt(0)}
                     </div>
-                    <span className="text-gray-700">{member.name || member.user_name}</span>
+                    <span className="text-gray-700">{member.user?.name || member.name || member.user_name}</span>
                   </label>
                 ))}
               </div>
