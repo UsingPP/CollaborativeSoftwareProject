@@ -29,14 +29,10 @@ API 구현부
     if (data.intro === "" || data.intro === undefined ) {
       data.intro = "아직 자기소개를 작성하지 않았어요";
     }
-    //console.log(data);
     return data;
   } catch (err) {
     return {};
   }
-
-  return {};
-  
  };
 
  const patchMyPageInfo = async ( info : any) => {
@@ -122,7 +118,6 @@ export function Profile() {
       const data = await getMyPageInfo();
       if ( Object.keys(data).length != 0) {
         setInfo(data);
-        //console.log(data);
       }
     }
     getProfile();

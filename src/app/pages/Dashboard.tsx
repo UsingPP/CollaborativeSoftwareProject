@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 import { Calendar, CheckCircle2, Pin, Users, TrendingUp, PowerOff } from "lucide-react";
 import api from "../store/api";
 import { RootState } from "../store";
+import { useTheme } from "../contexts/ThemeContext";
 
 interface TeamDetail {
   id: number;
@@ -38,6 +39,7 @@ interface Member {
 
 export function Dashboard() {
   const { teamId } = useParams<{ teamId: string }>();
+  const { theme } = useTheme();
   const myUserId = useSelector((state: RootState) => state.auth.userId);
 
   const [team, setTeam] = useState<TeamDetail | null>(null);
@@ -130,17 +132,17 @@ export function Dashboard() {
       </div>
 
       {/* Progress Bar */}
-      <div className="bg-white rounded-2xl p-5 border border-amber-100 shadow-sm mb-8">
+      <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm mb-8">
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-amber-600" />
+            <TrendingUp className={`w-4 h-4 ${theme.textAccent}`} />
             <span className="text-sm font-semibold text-gray-700">전체 진행률</span>
           </div>
-          <span className="text-sm font-bold text-amber-700">{progress}%</span>
+          <span className={`text-sm font-bold ${theme.textDark}`}>{progress}%</span>
         </div>
-        <div className="w-full bg-amber-100 rounded-full h-3">
+        <div className={`w-full ${theme.bgMedium} rounded-full h-3`}>
           <div
-            className="bg-gradient-to-r from-amber-500 to-orange-500 h-3 rounded-full transition-all duration-500"
+            className={`${theme.gradientBg} h-3 rounded-full transition-all duration-500`}
             style={{ width: `${progress}%` }}
           />
         </div>
@@ -149,9 +151,9 @@ export function Dashboard() {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
         {/* Today's Tasks */}
-        <div className="bg-white rounded-3xl shadow-md p-6 border border-amber-100">
+        <div className="bg-white rounded-3xl shadow-md p-6 border border-slate-200">
           <div className="flex items-center gap-2 mb-4">
-            <Calendar className="w-5 h-5 text-amber-700" />
+            <Calendar className={`w-5 h-5 ${theme.textAccent}`} />
             <h2 className="text-lg font-semibold text-gray-900">오늘 일정</h2>
           </div>
           <div className="space-y-3">
@@ -159,7 +161,7 @@ export function Dashboard() {
               <p className="text-sm text-gray-400">오늘 예정된 일정이 없습니다.</p>
             ) : (
               todayTasks.map(task => (
-                <div key={task.id} className="pb-3 border-b border-amber-50 last:border-0">
+                <div key={task.id} className="pb-3 border-b border-slate-100 last:border-0">
                   <p className="font-medium text-gray-900 text-sm">{task.task_name}</p>
                   <p className="text-xs text-gray-500 mt-0.5">{task.assignee_name}</p>
                 </div>
@@ -169,9 +171,9 @@ export function Dashboard() {
         </div>
 
         {/* Progress Details */}
-        <div className="bg-white rounded-3xl shadow-md p-6 border border-amber-100">
+        <div className="bg-white rounded-3xl shadow-md p-6 border border-slate-200">
           <div className="flex items-center gap-2 mb-4">
-            <CheckCircle2 className="w-5 h-5 text-amber-700" />
+            <CheckCircle2 className={`w-5 h-5 ${theme.textAccent}`} />
             <h2 className="text-lg font-semibold text-gray-900">업무 현황</h2>
           </div>
           <div className="space-y-3">
@@ -197,9 +199,9 @@ export function Dashboard() {
         </div>
 
         {/* Team Members */}
-        <div className="bg-white rounded-3xl shadow-md p-6 border border-amber-100">
+        <div className="bg-white rounded-3xl shadow-md p-6 border border-slate-200">
           <div className="flex items-center gap-2 mb-4">
-            <Users className="w-5 h-5 text-amber-700" />
+            <Users className={`w-5 h-5 ${theme.textAccent}`} />
             <h2 className="text-lg font-semibold text-gray-900">팀원 ({members.length}명)</h2>
           </div>
           <div className="space-y-2">
@@ -207,16 +209,16 @@ export function Dashboard() {
               <p className="text-sm text-gray-400">팀원 정보가 없습니다.</p>
             ) : (
               members.map((member: any) => {
-                const name = member.user_name || member.name || "알 수 없음";
-                const id = member.user_id || member.id;
+                const name = member.user?.name || member.user_name || member.name || "알 수 없음";
+                const id = member.user_id || member.user?.id || member.id;
                 const isTeamLeader = team && String(team.leader_id) === String(id);
                 return (
                   <div key={id} className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-gradient-to-br from-amber-500 to-orange-400 rounded-full flex items-center justify-center text-white text-sm font-semibold">
+                    <div className={`w-8 h-8 ${theme.gradientBg} rounded-full flex items-center justify-center text-white text-sm font-semibold`}>
                       {name.charAt(0)}
                     </div>
                     <span className="text-sm text-gray-700">{name}</span>
-                    {isTeamLeader && <span className="text-xs px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded font-medium">팀장</span>}
+                    {isTeamLeader && <span className={`text-xs px-1.5 py-0.5 ${theme.bgMedium} ${theme.textDark} rounded font-medium`}>팀장</span>}
                   </div>
                 );
               })
@@ -226,9 +228,9 @@ export function Dashboard() {
       </div>
 
       {/* Notices */}
-      <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-3xl p-6 shadow-md">
+      <div className={`${theme.bgLight} border ${theme.borderAccent} rounded-3xl p-6 shadow-md`}>
         <div className="flex items-center gap-2 mb-4">
-          <Pin className="w-5 h-5 text-amber-700" />
+          <Pin className={`w-5 h-5 ${theme.textAccent}`} />
           <h3 className="font-semibold text-gray-900">공지사항</h3>
         </div>
         <div className="space-y-3">
@@ -236,14 +238,14 @@ export function Dashboard() {
             <p className="text-sm text-gray-500">공지사항이 없습니다.</p>
           ) : (
             sortedNotices.slice(0, 3).map(notice => (
-              <div key={notice.id} className={`rounded-2xl p-4 border ${notice.is_leader_notice ? "border-amber-300 bg-amber-50" : "border-amber-100 bg-white"} shadow-sm`}>
+              <div key={notice.id} className={`rounded-2xl p-4 border ${notice.is_leader_notice ? `${theme.borderAccent} ${theme.bgLight}` : "border-slate-200 bg-white"} shadow-sm`}>
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <h4 className="text-sm font-semibold text-gray-900">{notice.title}</h4>
                     <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">{notice.content}</p>
                   </div>
                   {notice.is_leader_notice && (
-                    <span className="text-xs font-semibold uppercase text-amber-700 shrink-0">리더 공지</span>
+                    <span className={`text-xs font-semibold uppercase ${theme.textDark} shrink-0`}>리더 공지</span>
                   )}
                 </div>
                 <div className="flex justify-between items-center text-xs text-gray-400 mt-2">

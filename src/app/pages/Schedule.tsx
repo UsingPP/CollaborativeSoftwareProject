@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams } from "react-router";
+import api from "../store/api";
+import { useTheme } from "../contexts/ThemeContext";
 import {
   Calendar,
   Clock,
@@ -13,22 +15,15 @@ import {
 } from "lucide-react";
 
 export function Schedule() {
-  const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE_URL as string) || "http://localhost:8000";
   const { teamId } = useParams<{ teamId: string }>();
-  const currentTeamId = teamId || "3";
+  const { theme } = useTheme();
 
   const [currentDate, setCurrentDate] = useState(new Date());
 
   const [teamMembers, setTeamMembers] = useState<string[]>([]);
   const [isMembersLoading, setIsMembersLoading] = useState(false);
 
-  const DUMP_MEMBERS = ["박미소", "송희경", "고명주", "오소원", "민지원", "이채현"];
-
-  const [meetings, setMeetings] = useState([
-    { id: 1, date: "2026-03-16", time: "16:00", title: "중간 점검 회의", description: "진행 상황 공유 및 이슈 논의" },
-    { id: 2, date: "2026-03-18", time: "14:00", title: "발표 자료 검토", description: "최종 발표 자료 피드백" },
-    { id: 3, date: "2026-03-19", time: "14:00", title: "최종 발표", description: "프로젝트 최종 발표 및 시연" },
-  ]);
+  const [meetings, setMeetings] = useState<{ id: number; date: string; time: string; title: string; description: string }[]>([]);
 
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [availability, setAvailability] = useState<Record<string, boolean>>({});
@@ -39,31 +34,23 @@ export function Schedule() {
   const [showAiModal, setShowAiModal] = useState(false);
 
   const [aiGoal, setAiGoal] = useState("");
-  const [aiDeadline, setAiDeadline] = useState("2026-06-15");
+  const [aiDeadline, setAiDeadline] = useState("");
   const [aiTaskInput, setAiTaskInput] = useState("");
   const [aiTaskList, setAiTaskList] = useState<string[]>([]);
 
   const fetchTeamMembers = async () => {
+    if (!teamId) return;
     setIsMembersLoading(true);
     try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      const response = await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        }
-      });
-      if (!response.ok) throw new Error("팀원 정보를 불러오지 못했습니다.");
-      const data = await response.json();
-      const membersList = data.members ?? [];
-      if (Array.isArray(membersList) && membersList.length > 0) {
+      const res = await api.get(`/api/teams/${teamId}`);
+      const membersList = res.data?.members ?? [];
+      if (Array.isArray(membersList)) {
         setTeamMembers(membersList.map((m: any) => m.user?.name || m.name || m.user_name || "알 수 없음"));
       } else {
-        setTeamMembers(DUMP_MEMBERS);
+        setTeamMembers([]);
       }
     } catch {
-      setTeamMembers(DUMP_MEMBERS);
+      setTeamMembers([]);
     } finally {
       setIsMembersLoading(false);
     }
@@ -71,7 +58,7 @@ export function Schedule() {
 
   useEffect(() => {
     fetchTeamMembers();
-  }, [currentTeamId]);
+  }, [teamId]);
 
   const daysOfWeek = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -113,29 +100,24 @@ export function Schedule() {
   const availableMembers = selectedDateStr != null ? teamMembers.filter(m => availability[`${selectedDateStr}-${m}`]) : [];
 
   const handleRequestAiSchedule = async () => {
-    if (!aiGoal || aiTaskList.length === 0) {
-      alert("최종 목표와 할 일 리스트를 입력해주세요.");
+    if (!teamId) return;
+    if (!aiGoal || !aiDeadline || aiTaskList.length === 0) {
+      alert("최종 목표, 마감일, 할 일 리스트를 모두 입력해주세요.");
       return;
     }
     setIsAiLoading(true);
     try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      const response = await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}/ai-sessions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        },
-        body: JSON.stringify({ goal: aiGoal, deadline: aiDeadline, tasks: aiTaskList })
-      });
-      const data = await response.json();
-      // 백엔드는 'id' 필드로 반환 (data.sessionId 아님)
-      const fetchedSessionId = String(data.id || "3");
+      // 백엔드는 'id' 필드로 세션 ID를 반환한다.
+      const res = await api.post(`/api/teams/${teamId}/ai-sessions`, { goal: aiGoal, deadline: aiDeadline, tasks: aiTaskList });
+      const fetchedSessionId = res.data?.id != null ? String(res.data.id) : null;
+      if (!fetchedSessionId) {
+        alert("AI 스케줄 생성에 실패했습니다.");
+        return;
+      }
       setSessionId(fetchedSessionId);
       await handleFetchAiSchedule(fetchedSessionId);
     } catch {
-      setSessionId("3");
-      await handleFetchAiSchedule("3");
+      alert("AI 스케줄 생성에 실패했습니다. 잠시 후 다시 시도해주세요.");
     } finally {
       setIsAiLoading(false);
     }
@@ -143,38 +125,24 @@ export function Schedule() {
 
   const handleFetchAiSchedule = async (id: string) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/ai-sessions/${id}`);
-      const data = await response.json();
-      if (data && data.tasks) {
-        setAiTasks(data.tasks);
+      const res = await api.get(`/api/ai-sessions/${id}`);
+      const tasks = res.data?.tasks;
+      if (Array.isArray(tasks) && tasks.length > 0) {
+        setAiTasks(tasks);
+        setShowAiModal(true);
       } else {
-        setAiTasks([
-          { task_name: "DB 스키마 설계", due_date: "2026-05-25" },
-          { task_name: "API 엔드포인트 구현", due_date: "2026-06-01" },
-        ]);
+        alert("AI가 생성한 일정이 없습니다.");
       }
-      setShowAiModal(true);
     } catch {
-      setAiTasks([
-        { task_name: "DB 스키마 설계", due_date: "2026-05-25" },
-        { task_name: "API 엔드포인트 구현", due_date: "2026-06-01" },
-      ]);
-      setShowAiModal(true);
+      alert("AI 일정을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
     }
   };
 
   const handleConfirmAiSchedule = async () => {
+    if (!sessionId) return;
     try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      await fetch(`${API_BASE_URL}/api/ai-sessions/${sessionId}/confirm`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        },
-        body: JSON.stringify({
-          tasks: aiTasks.map(t => ({ task_name: t.task_name, due_date: t.due_date }))
-        })
+      await api.post(`/api/ai-sessions/${sessionId}/confirm`, {
+        tasks: aiTasks.map(t => ({ task_name: t.task_name, due_date: t.due_date }))
       });
       const convertedMeetings = aiTasks.map((task, index) => ({
         id: Date.now() + index,
@@ -189,22 +157,17 @@ export function Schedule() {
       setAiTaskList([]);
       alert("AI 추천 일정이 성공적으로 등록되었습니다.");
     } catch {
-      setShowAiModal(false);
+      alert("일정 확정에 실패했습니다. 잠시 후 다시 시도해주세요.");
     }
   };
 
   const handleRejectAiSchedule = async () => {
-    try {
-      const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-      await fetch(`${API_BASE_URL}/api/ai-sessions/${sessionId}/reject`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token && { "Authorization": `Bearer ${token}` }),
-        },
-      });
-    } catch {
-      // 기각 실패해도 모달 닫기
+    if (sessionId) {
+      try {
+        await api.post(`/api/ai-sessions/${sessionId}/reject`);
+      } catch {
+        // 기각 요청이 실패해도 모달은 닫는다.
+      }
     }
     setShowAiModal(false);
     setAiGoal("");
@@ -229,16 +192,16 @@ export function Schedule() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* 달력 섹션 */}
-        <div className="lg:col-span-2 bg-white rounded-3xl shadow-md p-6 border border-amber-100">
+        <div className="lg:col-span-2 bg-white rounded-3xl shadow-md p-6 border border-slate-200">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-xl font-semibold text-gray-900">
               {currentDate.getFullYear()}년 {monthNames[currentDate.getMonth()]}
             </h2>
             <div className="flex gap-2">
-              <button onClick={goToPreviousMonth} className="p-2 hover:bg-amber-50 rounded-full transition-colors">
+              <button onClick={goToPreviousMonth} className="p-2 hover:bg-slate-100 rounded-full transition-colors">
                 <ChevronLeft className="w-5 h-5" />
               </button>
-              <button onClick={goToNextMonth} className="p-2 hover:bg-amber-50 rounded-full transition-colors">
+              <button onClick={goToNextMonth} className="p-2 hover:bg-slate-100 rounded-full transition-colors">
                 <ChevronRight className="w-5 h-5" />
               </button>
             </div>
@@ -246,7 +209,7 @@ export function Schedule() {
 
           <div className="grid grid-cols-7 gap-2">
             {daysOfWeek.map(day => (
-              <div key={day} className="text-center font-semibold text-blue-800 py-2">{day}</div>
+              <div key={day} className={`text-center font-semibold ${theme.textDark} py-2`}>{day}</div>
             ))}
             {getDaysInMonth(currentDate).map((day, index) => {
               const dateStr = day ? getDateStrFromDay(day) : "";
@@ -260,24 +223,24 @@ export function Schedule() {
                   className={`aspect-square flex flex-col items-center justify-center rounded-2xl relative transition-all cursor-pointer ${
                     day
                       ? isToday(day)
-                        ? "bg-gradient-to-br from-blue-600 to-indigo-500 text-white font-semibold shadow-md"
+                        ? `${theme.gradientBg} text-white font-semibold shadow-md`
                         : approvedMeeting
-                        ? "bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-800 font-medium"
-                        : "bg-white hover:bg-blue-50 text-gray-700 border border-gray-50"
+                        ? `${theme.bgMedium} ${theme.textDark} font-medium`
+                        : `bg-white ${theme.hoverBgLight} text-gray-700 border border-gray-50`
                       : ""
-                  } ${day != null && selectedDay === day ? "ring-2 ring-blue-500 ring-offset-2 ring-offset-white" : ""}`}
+                  } ${day != null && selectedDay === day ? `${theme.ringLight} ring-offset-2 ring-offset-white` : ""}`}
                 >
                   <span className={isToday(day) ? "mb-0" : "mb-1"}>{day}</span>
                   {day && !approvedMeeting && !isToday(day) && availableCount > 0 && (
                     <div className="absolute bottom-1.5 flex justify-center gap-0.5 w-full px-1">
                       {Array.from({ length: Math.min(availableCount, 5) }).map((_, i) => (
-                        <div key={i} className="w-1 h-1 bg-blue-600 rounded-full" />
+                        <div key={i} className={`w-1 h-1 ${theme.badgeBg} rounded-full`} />
                       ))}
-                      {availableCount > 5 && <span className="text-[7px] text-blue-600 font-bold leading-none">+</span>}
+                      {availableCount > 5 && <span className={`text-[7px] ${theme.textAccent} font-bold leading-none`}>+</span>}
                     </div>
                   )}
                   {day && approvedMeeting && !isToday(day) && (
-                    <div className="absolute bottom-1.5 w-1.5 h-1.5 bg-blue-600 rounded-full" />
+                    <div className={`absolute bottom-1.5 w-1.5 h-1.5 ${theme.badgeBg} rounded-full`} />
                   )}
                 </div>
               );
@@ -287,25 +250,18 @@ export function Schedule() {
           <div className="mt-6 flex gap-3">
             <button
               disabled={selectedDay == null}
-              onClick={async () => {
+              onClick={() => {
                 if (!selectedDateStr || selectedDay == null) return;
+                // 회의 일정은 아직 백엔드 저장 API가 없어 화면(로컬 상태)에만 추가한다.
                 const nextTitle = "회의 일정 생성";
                 const nextDescription = availableMembers.length > 0 ? `가능자: ${availableMembers.join(", ")}` : "가능자 없음(기본 일정)";
-                try {
-                  const token = localStorage.getItem("token") || localStorage.getItem("access_token");
-                  await fetch(`${API_BASE_URL}/api/teams/${currentTeamId}/meetings`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json", ...(token && { "Authorization": `Bearer ${token}` }) },
-                    body: JSON.stringify({ date: selectedDateStr, title: nextTitle, description: nextDescription, time: "14:00" })
-                  });
-                } catch { /* ignore */ }
                 setMeetings(prev => {
                   const nextId = prev.length > 0 ? Math.max(...prev.map(m => m.id)) + 1 : 1;
                   return [{ id: nextId, date: selectedDateStr, time: "14:00", title: nextTitle, description: nextDescription }, ...prev];
                 });
                 setSelectedDay(null);
               }}
-              className="flex-1 px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-500 text-white rounded-full hover:from-blue-700 hover:to-indigo-600 transition-all flex items-center justify-center gap-2 shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+              className={`flex-1 px-4 py-3 ${theme.btn} text-white rounded-full transition-all flex items-center justify-center gap-2 shadow-md disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               <Plus className="w-4 h-4" />회의 일정 생성
             </button>
@@ -370,10 +326,10 @@ export function Schedule() {
         </div>
 
         {/* 우측 사이드바 */}
-        <div className="bg-white rounded-3xl shadow-md p-6 border border-amber-100">
+        <div className="bg-white rounded-3xl shadow-md p-6 border border-slate-200">
           <div className="mb-8">
             <h2 className="text-xl font-semibold text-gray-900 mb-2 flex items-center gap-2">
-              <Users className="w-5 h-5 text-blue-600" />팀원별 가능한 날짜
+              <Users className={`w-5 h-5 ${theme.textAccent}`} />팀원별 가능한 날짜
             </h2>
             <p className="text-sm text-gray-600">캘린더에서 날짜를 선택하면, 해당 날짜의 가능 여부를 체크할 수 있습니다.</p>
             <div className="mt-4">
@@ -381,12 +337,12 @@ export function Schedule() {
                 <div className="text-center py-4 text-xs text-gray-400">팀원 정보를 불러오는 중...</div>
               ) : selectedDateStr ? (
                 <>
-                  <div className="text-sm text-blue-700 font-semibold mb-3">선택 날짜: {selectedDateStr}</div>
+                  <div className={`text-sm ${theme.textDark} font-semibold mb-3`}>선택 날짜: {selectedDateStr}</div>
                   <div className="space-y-2">
                     {teamMembers.map(member => {
                       const key = `${selectedDateStr}-${member}`;
                       return (
-                        <label key={member} className="flex items-center justify-between bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-2xl border border-blue-100 transition-colors cursor-pointer">
+                        <label key={member} className={`flex items-center justify-between ${theme.bgLight} ${theme.hoverBg} px-4 py-2 rounded-2xl border ${theme.borderAccent} transition-colors cursor-pointer`}>
                           <span className="text-sm font-medium text-gray-800">{member}</span>
                           <input type="checkbox" checked={availability[key] ?? false}
                             onChange={e => setAvailability(prev => ({ ...prev, [key]: e.target.checked }))}
@@ -396,7 +352,7 @@ export function Schedule() {
                     })}
                   </div>
                   <div className="mt-3 text-sm text-gray-600">
-                    선택된 가능자: <span className="font-semibold text-blue-700">{availableMembers.length}명 / {teamMembers.length}명</span>
+                    선택된 가능자: <span className={`font-semibold ${theme.textDark}`}>{availableMembers.length}명 / {teamMembers.length}명</span>
                   </div>
                 </>
               ) : (
@@ -408,17 +364,17 @@ export function Schedule() {
           </div>
 
           <h2 className="text-xl font-semibold text-gray-900 mb-6 flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-blue-600" />예정된 회의
+            <Calendar className={`w-5 h-5 ${theme.textAccent}`} />예정된 회의
           </h2>
           <div className="space-y-4">
             {meetings.map(meeting => (
-              <div key={meeting.id} className="p-4 border border-blue-200 rounded-2xl hover:border-blue-400 transition-all hover:shadow-md bg-gradient-to-br from-blue-50 to-indigo-50">
+              <div key={meeting.id} className={`p-4 border ${theme.borderAccent} rounded-2xl transition-all hover:shadow-md ${theme.bgLight}`}>
                 <div className="flex items-start gap-3 mb-2">
-                  <Clock className="w-5 h-5 text-blue-600 mt-0.5" />
+                  <Clock className={`w-5 h-5 ${theme.textAccent} mt-0.5`} />
                   <div className="flex-1">
                     <h3 className="font-semibold text-gray-900 mb-1">{meeting.title}</h3>
                     <p className="text-sm text-gray-600 mb-2">{meeting.description}</p>
-                    <div className="flex items-center gap-2 text-sm text-blue-800 font-medium">
+                    <div className={`flex items-center gap-2 text-sm ${theme.textDark} font-medium`}>
                       <span>{meeting.date}</span><span>·</span><span>{meeting.time}</span>
                     </div>
                   </div>

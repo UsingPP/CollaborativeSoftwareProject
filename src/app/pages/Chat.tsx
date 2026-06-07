@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 import api from "../store/api";
 import { useParams } from "react-router";
 import { RootState } from "../store";
+import { useTheme } from "../contexts/ThemeContext";
 
 interface ChatroomListInfo {
   id: string;
@@ -28,7 +29,7 @@ const createChatRooms = async (team_id: string | undefined, chat_room_name: stri
   try {
     return await api.post(`/api/teams/${team_id}/chat-rooms`, { room_name: chat_room_name, member_ids });
   } catch (err) {
-    console.log(err);
+    return undefined;
   }
 };
 
@@ -58,7 +59,7 @@ const postMessage = async (room_id: string | undefined, message: string) => {
     const res = await api.post(`/api/chat-rooms/${room_id}/messages`, { message_content: message });
     return res.status;
   } catch (err) {
-    console.log(err);
+    return undefined;
   }
 };
 
@@ -72,21 +73,16 @@ const fetchMyTeamMembers = async (team_id: string | undefined) => {
   }
 };
 
-const createAIPromptInRoom = async (room_id: string | undefined) => {
-  if (!room_id || room_id === "0") return null;
-  try {
-    const res = await api.post(`/api/chat-rooms/${room_id}/ai-prompt`, { room_id });
-    return res.data;
-  } catch (err) {
-    console.log(err);
-    return null;
-  }
+const createAIPromptInRoom = async (room_id: string) => {
+  const res = await api.post(`/api/chat-rooms/${room_id}/ai-prompt`, { room_id });
+  return res.data;
 };
 
 export function Chat() {
   const param = useParams();
+  const { theme } = useTheme();
   const myUserId = useSelector((state: RootState) => state.auth.userId);
-  const serverUrl = (import.meta as any).env?.VITE_SERVER_URL as string || "http://localhost:8000";
+  const serverUrl = (import.meta as any).env?.VITE_SERVER_URL as string;
 
   const [message, setMessage] = useState("");
   const [showNewChatModal, setShowNewChatModal] = useState(false);
@@ -187,15 +183,21 @@ export function Chat() {
   };
 
   const handleGenerateAIPrompt = async () => {
-    const promptData: { prompt: string } | null = await createAIPromptInRoom(selectedChatRoom);
+    if (!selectedChatRoom) {
+      alert("먼저 채팅방을 선택해주세요.");
+      return;
+    }
     setShowPromptModal(true);
     setIsGenerating(true);
     setGeneratedPrompt("");
     setCopied(false);
-    if (promptData) {
-      setTimeout(() => { setGeneratedPrompt(promptData.prompt); setIsGenerating(false); }, 1200);
-    } else {
-      setGeneratedPrompt("에러가 발생했어요.");
+    try {
+      const data = await createAIPromptInRoom(selectedChatRoom);
+      setGeneratedPrompt(data?.prompt ?? "생성된 내용이 없습니다.");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setGeneratedPrompt(detail ? `생성 실패: ${detail}` : "AI 프롬프트 생성에 실패했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
       setIsGenerating(false);
     }
   };
@@ -209,16 +211,16 @@ export function Chat() {
   return (
     <div className="h-screen flex">
       {/* Chat List Sidebar */}
-      <div className="w-80 bg-white border-r border-amber-100 flex flex-col">
-        <div className="p-4 border-b border-amber-100">
+      <div className="w-80 bg-white border-r border-slate-200 flex flex-col">
+        <div className="p-4 border-b border-slate-200">
           <div className="relative mb-3">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
             <input type="text" placeholder="채팅방 검색..."
-              className="w-full pl-10 pr-4 py-2 border border-amber-200 rounded-full focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className={`w-full pl-10 pr-4 py-2 border ${theme.borderAccent} rounded-full focus:outline-none ${theme.focusRing}`}
             />
           </div>
           <button onClick={() => setShowNewChatModal(true)}
-            className="w-full px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-500 text-white rounded-full hover:from-amber-700 hover:to-orange-600 transition-all flex items-center justify-center gap-2 shadow-md"
+            className={`w-full px-4 py-2 ${theme.btn} text-white rounded-full transition-all flex items-center justify-center gap-2 shadow-md`}
           >
             <Plus className="w-4 h-4" />새 채팅방 만들기
           </button>
@@ -231,10 +233,10 @@ export function Chat() {
           ) : (
             chat_room_list.map(chat => (
               <div key={chat.id} onClick={() => setSelectedChatRoom(chat.id)}
-                className={`p-4 border-b border-amber-50 cursor-pointer transition-colors ${selectedChatRoom === chat.id ? "bg-amber-100" : "hover:bg-amber-50"}`}
+                className={`p-4 border-b border-slate-100 cursor-pointer transition-colors ${selectedChatRoom === chat.id ? theme.bgMedium : theme.hoverBgLight}`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-gradient-to-br from-amber-600 to-orange-500 rounded-full flex items-center justify-center text-white font-semibold shadow-md">
+                  <div className={`w-12 h-12 ${theme.gradientBg} rounded-full flex items-center justify-center text-white font-semibold shadow-md`}>
                     {chat.room_name.charAt(0)}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -248,8 +250,8 @@ export function Chat() {
       </div>
 
       {/* Chat Area */}
-      <div className="flex-1 flex flex-col bg-gradient-to-br from-amber-50 via-orange-50 to-stone-50">
-        <div className="bg-white border-b border-amber-100 p-4 shadow-sm">
+      <div className={`flex-1 flex flex-col ${theme.bgLight}`}>
+        <div className="bg-white border-b border-slate-200 p-4 shadow-sm">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
               <span className="text-xl">💬</span>
@@ -258,7 +260,8 @@ export function Chat() {
               </h2>
             </div>
             <button onClick={handleGenerateAIPrompt}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-lg hover:from-violet-600 hover:to-purple-700 transition-all shadow-sm text-xs font-medium mr-2"
+              disabled={!selectedChatRoom}
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-lg hover:from-violet-600 hover:to-purple-700 transition-all shadow-sm text-xs font-medium mr-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Sparkles className="w-3.5 h-3.5" />AI 프롬프트 생성
             </button>
@@ -268,24 +271,24 @@ export function Chat() {
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {chat_log.map(msg => (
             <div key={msg.id} className={`flex ${msg.isMine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-md ${msg.isMine ? "bg-gradient-to-r from-amber-600 to-orange-500 text-white shadow-md" : "bg-white text-gray-900 border border-amber-100 shadow-sm"} rounded-3xl p-4`}>
-                {!msg.isMine && <p className="text-sm font-semibold mb-1 text-amber-800">{msg.sender_name}</p>}
+              <div className={`max-w-md ${msg.isMine ? `${theme.gradientBg} text-white shadow-md` : "bg-white text-gray-900 border border-slate-200 shadow-sm"} rounded-3xl p-4`}>
+                {!msg.isMine && <p className={`text-sm font-semibold mb-1 ${theme.textDark}`}>{msg.sender_name}</p>}
                 <p className="mb-1">{msg.message_content}</p>
-                <p className={`text-xs ${msg.isMine ? "text-orange-100" : "text-gray-500"}`}>{msg.created_at}</p>
+                <p className={`text-xs ${msg.isMine ? "text-white/70" : "text-gray-500"}`}>{msg.created_at}</p>
               </div>
             </div>
           ))}
         </div>
 
-        <div className="bg-white border-t border-amber-100 p-4 shadow-lg">
+        <div className="bg-white border-t border-slate-200 p-4 shadow-lg">
           <div className="flex gap-3">
             <input type="text" value={message} onChange={e => setMessage(e.target.value)}
               onKeyPress={e => e.key === "Enter" && handleSend()}
               placeholder="메시지를 입력하세요..."
-              className="flex-1 px-4 py-3 border border-amber-200 rounded-full focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className={`flex-1 px-4 py-3 border ${theme.borderAccent} rounded-full focus:outline-none ${theme.focusRing}`}
             />
             <button onClick={handleSend}
-              className="px-6 py-3 bg-gradient-to-r from-amber-600 to-orange-500 text-white rounded-full hover:from-amber-700 hover:to-orange-600 transition-all flex items-center gap-2 shadow-md"
+              className={`px-6 py-3 ${theme.btn} text-white rounded-full transition-all flex items-center gap-2 shadow-md`}
             >
               <Send className="w-5 h-5" />전송
             </button>
@@ -302,22 +305,22 @@ export function Chat() {
               <label className="block text-sm font-semibold text-gray-700 mb-2">채팅방 이름</label>
               <input type="text" placeholder="예: 프론트엔드팀" value={newChatRoomName}
                 onChange={e => setNewChatRoomName(e.target.value)}
-                className="w-full px-4 py-2 border border-amber-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500"
+                className={`w-full px-4 py-2 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing}`}
               />
             </div>
             <div className="mb-6">
               <label className="block text-sm font-semibold text-gray-700 mb-2">참여할 팀원</label>
               <div className="space-y-2">
                 {myTeamMembers.map((member: any) => (
-                  <label key={member.user_id} className="flex items-center gap-3 p-2 hover:bg-amber-50 rounded-xl cursor-pointer">
-                    <input type="checkbox" className="w-4 h-4 text-amber-600 rounded"
+                  <label key={member.user_id} className={`flex items-center gap-3 p-2 ${theme.hoverBgLight} rounded-xl cursor-pointer`}>
+                    <input type="checkbox" className={`w-4 h-4 ${theme.textAccent} rounded`}
                       checked={selectedMembers.includes(String(member.user_id))}
                       onChange={e => toggleMember(String(member.user_id), e.target.checked)}
                     />
-                    <div className="w-8 h-8 bg-gradient-to-br from-amber-600 to-orange-500 rounded-full flex items-center justify-center text-white text-sm font-semibold">
-                      {(member.name || member.user_name || "?").charAt(0)}
+                    <div className={`w-8 h-8 ${theme.gradientBg} rounded-full flex items-center justify-center text-white text-sm font-semibold`}>
+                      {(member.user?.name || member.name || member.user_name || "?").charAt(0)}
                     </div>
-                    <span className="text-gray-700">{member.name || member.user_name}</span>
+                    <span className="text-gray-700">{member.user?.name || member.name || member.user_name}</span>
                   </label>
                 ))}
               </div>
@@ -329,7 +332,7 @@ export function Chat() {
                 취소
               </button>
               <button onClick={() => { setShowNewChatModal(false); handleSendCreateTeam(); }}
-                className="flex-1 px-4 py-3 bg-gradient-to-r from-amber-600 to-orange-500 text-white rounded-full hover:from-amber-700 hover:to-orange-600 transition-all shadow-md"
+                className={`flex-1 px-4 py-3 ${theme.btn} text-white rounded-full transition-all shadow-md`}
               >
                 만들기
               </button>

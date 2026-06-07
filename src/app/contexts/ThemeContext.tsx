@@ -129,9 +129,19 @@ const ThemeContext = createContext<ThemeContextType>({
 });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeName, setThemeName] = useState("blue");
+  const [themeName, setThemeNameState] = useState(() => {
+    const saved = localStorage.getItem("themeName");
+    return saved && themes[saved] ? saved : "blue";
+  });
+
+  const setThemeName = (name: string) => {
+    if (!themes[name]) return;
+    localStorage.setItem("themeName", name);
+    setThemeNameState(name);
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme: themes[themeName], setThemeName }}>
+    <ThemeContext.Provider value={{ theme: themes[themeName] ?? themes.blue, setThemeName }}>
       {children}
     </ThemeContext.Provider>
   );
