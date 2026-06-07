@@ -27,6 +27,8 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
   const [fileName, setFileName] = useState("");
   const [fileUrl, setFileUrl] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadMode, setUploadMode] = useState<"file" | "url">("file");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const getFileIcon = (name: string) => {
     const ext = name.split(".").pop()?.toLowerCase();
@@ -54,6 +56,27 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
     setIsModalOpen(false);
     setFileName("");
     setFileUrl("");
+    setSelectedFile(null);
+    setUploadMode("file");
+  };
+
+  const handleFileUpload = async () => {
+    if (!selectedFile || !teamId) return;
+    setIsSubmitting(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", selectedFile);
+      await api.post(`/api/teams/${teamId}/references/upload`, fd, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      closeModal();
+      fetchFiles();
+    } catch (error) {
+      console.error("파일 업로드 실패:", error);
+      alert("파일 업로드 중 오류가 발생했습니다.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -159,37 +182,70 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
               <X className="w-5 h-5" />
             </button>
 
-            <h2 className="text-xl font-bold text-gray-900 mb-2 flex items-center gap-2">
+            <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Plus className={`w-5 h-5 ${theme.textAccent}`} />자료 등록
             </h2>
-            <p className="text-xs text-gray-500 mb-6">파일 이름과 공유 URL을 입력하세요. (Google Drive, GitHub 등)</p>
 
-            <div className="space-y-4 mb-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">파일 이름</label>
-                <input type="text" value={fileName} onChange={e => setFileName(e.target.value)}
-                  placeholder="예: 최종 발표자료.pptx"
-                  className={`w-full px-4 py-2.5 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} text-sm`}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">파일 URL</label>
-                <input type="url" value={fileUrl} onChange={e => setFileUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className={`w-full px-4 py-2.5 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} text-sm`}
-                />
-              </div>
+            {/* 등록 방식 선택 */}
+            <div className="flex gap-2 mb-5 bg-slate-100 p-1 rounded-xl">
+              <button onClick={() => setUploadMode("file")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${uploadMode === "file" ? `bg-white ${theme.textDark} shadow-sm` : "text-gray-500"}`}>
+                파일 업로드
+              </button>
+              <button onClick={() => setUploadMode("url")}
+                className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${uploadMode === "url" ? `bg-white ${theme.textDark} shadow-sm` : "text-gray-500"}`}>
+                링크로 등록
+              </button>
             </div>
+
+            {uploadMode === "file" ? (
+              <div className="mb-6">
+                <p className="text-xs text-gray-500 mb-3">PC에서 파일을 직접 선택해 업로드합니다. (최대 20MB)</p>
+                <label className={`flex flex-col items-center justify-center gap-2 border-2 border-dashed ${theme.borderAccent} rounded-2xl p-8 cursor-pointer ${theme.hoverBgLight} transition-colors`}>
+                  <File className={`w-8 h-8 ${theme.textAccent}`} />
+                  <span className="text-sm text-gray-600">
+                    {selectedFile ? selectedFile.name : "클릭하여 파일 선택"}
+                  </span>
+                  <input type="file" className="hidden"
+                    onChange={e => setSelectedFile(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+              </div>
+            ) : (
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">파일 이름</label>
+                  <input type="text" value={fileName} onChange={e => setFileName(e.target.value)}
+                    placeholder="예: 최종 발표자료.pptx"
+                    className={`w-full px-4 py-2.5 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} text-sm`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">파일 URL</label>
+                  <input type="url" value={fileUrl} onChange={e => setFileUrl(e.target.value)}
+                    placeholder="https://drive.google.com/..."
+                    className={`w-full px-4 py-2.5 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} text-sm`}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="flex gap-3 justify-end">
               <button onClick={closeModal} disabled={isSubmitting}
                 className="px-4 py-2.5 rounded-2xl text-sm font-medium text-gray-500 hover:bg-gray-100 transition-colors">
                 취소
               </button>
-              <button onClick={handleSubmit} disabled={!fileName.trim() || !fileUrl.trim() || isSubmitting}
-                className={`px-5 py-2.5 rounded-2xl text-sm font-semibold ${theme.btn} text-white shadow-md disabled:opacity-40 transition-all`}>
-                {isSubmitting ? "등록 중..." : "등록"}
-              </button>
+              {uploadMode === "file" ? (
+                <button onClick={handleFileUpload} disabled={!selectedFile || isSubmitting}
+                  className={`px-5 py-2.5 rounded-2xl text-sm font-semibold ${theme.btn} text-white shadow-md disabled:opacity-40 transition-all`}>
+                  {isSubmitting ? "업로드 중..." : "업로드"}
+                </button>
+              ) : (
+                <button onClick={handleSubmit} disabled={!fileName.trim() || !fileUrl.trim() || isSubmitting}
+                  className={`px-5 py-2.5 rounded-2xl text-sm font-semibold ${theme.btn} text-white shadow-md disabled:opacity-40 transition-all`}>
+                  {isSubmitting ? "등록 중..." : "등록"}
+                </button>
+              )}
             </div>
           </div>
         </div>

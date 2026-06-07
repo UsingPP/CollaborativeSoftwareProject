@@ -56,8 +56,19 @@ export function Schedule() {
     }
   };
 
+  const fetchMeetings = async () => {
+    if (!teamId) return;
+    try {
+      const res = await api.get(`/api/teams/${teamId}/meetings`);
+      setMeetings(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      setMeetings([]);
+    }
+  };
+
   useEffect(() => {
     fetchTeamMembers();
+    fetchMeetings();
   }, [teamId]);
 
   const daysOfWeek = ["일", "월", "화", "수", "목", "금", "토"];
@@ -144,14 +155,18 @@ export function Schedule() {
       await api.post(`/api/ai-sessions/${sessionId}/confirm`, {
         tasks: aiTasks.map(t => ({ task_name: t.task_name, due_date: t.due_date }))
       });
-      const convertedMeetings = aiTasks.map((task, index) => ({
-        id: Date.now() + index,
-        date: task.due_date,
-        time: "10:00",
-        title: `[AI 확정] ${task.task_name}`,
-        description: "AI 추천 분석을 거쳐 등록된 팀 공식 스케줄 일정입니다."
-      }));
-      setMeetings(prev => [...convertedMeetings, ...prev]);
+      // AI 확정 항목을 회의 일정으로도 영구 저장한다.
+      if (teamId) {
+        await Promise.all(aiTasks.map(task =>
+          api.post(`/api/teams/${teamId}/meetings`, {
+            date: task.due_date,
+            time: "10:00",
+            title: `[AI 확정] ${task.task_name}`,
+            description: "AI 추천 분석을 거쳐 등록된 팀 공식 스케줄 일정입니다.",
+          }).catch(() => undefined)
+        ));
+        await fetchMeetings();
+      }
       setShowAiModal(false);
       setAiGoal("");
       setAiTaskList([]);
@@ -250,16 +265,17 @@ export function Schedule() {
           <div className="mt-6 flex gap-3">
             <button
               disabled={selectedDay == null}
-              onClick={() => {
-                if (!selectedDateStr || selectedDay == null) return;
-                // 회의 일정은 아직 백엔드 저장 API가 없어 화면(로컬 상태)에만 추가한다.
+              onClick={async () => {
+                if (!selectedDateStr || selectedDay == null || !teamId) return;
                 const nextTitle = "회의 일정 생성";
                 const nextDescription = availableMembers.length > 0 ? `가능자: ${availableMembers.join(", ")}` : "가능자 없음(기본 일정)";
-                setMeetings(prev => {
-                  const nextId = prev.length > 0 ? Math.max(...prev.map(m => m.id)) + 1 : 1;
-                  return [{ id: nextId, date: selectedDateStr, time: "14:00", title: nextTitle, description: nextDescription }, ...prev];
-                });
-                setSelectedDay(null);
+                try {
+                  await api.post(`/api/teams/${teamId}/meetings`, { date: selectedDateStr, time: "14:00", title: nextTitle, description: nextDescription });
+                  await fetchMeetings();
+                  setSelectedDay(null);
+                } catch {
+                  alert("회의 일정 저장에 실패했습니다. 잠시 후 다시 시도해주세요.");
+                }
               }}
               className={`flex-1 px-4 py-3 ${theme.btn} text-white rounded-full transition-all flex items-center justify-center gap-2 shadow-md disabled:opacity-50 disabled:cursor-not-allowed`}
             >
