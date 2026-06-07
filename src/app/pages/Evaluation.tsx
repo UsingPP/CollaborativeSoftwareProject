@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import api from "../store/api";
 import { useParams } from "react-router";
+import { useTheme } from "../contexts/ThemeContext";
 
 interface EvaluationForm {
   evaluatee_id: string,
@@ -61,6 +62,7 @@ const fetchMyTeamMateList = async (team_id: string | undefined) => {
 export function Evaluation() {
 
   const team_id = useParams().teamId;
+  const { theme } = useTheme();
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | undefined>(undefined);
 
@@ -154,14 +156,14 @@ export function Evaluation() {
                     setSelectedTeamMember(member);
                   }
                 }}
-                className={`bg-white rounded-3xl shadow-md p-4 transition-all border ${member.evaluated ? "opacity-60 cursor-not-allowed border-gray-100" : "cursor-pointer hover:shadow-lg border-amber-100"
+                className={`bg-white rounded-3xl shadow-md p-4 transition-all border ${member.evaluated ? "opacity-60 cursor-not-allowed border-gray-100" : "cursor-pointer hover:shadow-lg border-slate-200"
                   } ${selectedTeamMember?.user_id === member.user_id
-                    ? "ring-2 ring-amber-500 shadow-lg border-amber-200"
+                    ? theme.ringSelected + " shadow-lg"
                     : ""
                   }`}
               >
                 <div className="flex items-center gap-3 mb-3">
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-semibold shadow-md ${member.evaluated ? "bg-gray-300" : "bg-gradient-to-br from-amber-600 to-orange-500"
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-semibold shadow-md ${member.evaluated ? "bg-gray-300" : theme.gradientBg
                     }`}>
                     {member.user_name.charAt(0)}
                   </div>
@@ -178,8 +180,8 @@ export function Evaluation() {
                   className={`w-full px-4 py-2 rounded-full transition-all font-medium ${member.evaluated
                     ? "bg-gray-100 text-gray-400 cursor-not-allowed"
                     : selectedTeamMember?.user_id === member.user_id
-                      ? "bg-gradient-to-r from-amber-600 to-orange-500 text-white shadow-md"
-                      : "bg-gradient-to-r from-amber-50 to-orange-50 text-amber-700 hover:from-amber-100 hover:to-orange-100"
+                      ? `${theme.btn} text-white shadow-md`
+                      : `${theme.bgLight} ${theme.textDark} ${theme.hoverBg}`
                     }`}
                 >
                   {member.evaluated ? "평가 완료" : "평가하기"}
@@ -192,7 +194,7 @@ export function Evaluation() {
         {/* Evaluation Form */}
         <div className="lg:col-span-2">
           {selectedTeamMember ? (
-            <div className="bg-white rounded-3xl shadow-md p-6 border border-amber-100">
+            <div className="bg-white rounded-3xl shadow-md p-6 border border-slate-200">
               <h2 className="text-lg font-semibold text-gray-900 mb-6">
                 {teamMembers.find((m) => m.user_id === selectedTeamMember?.user_id)?.user_name} 평가
               </h2>
@@ -200,7 +202,7 @@ export function Evaluation() {
               {/* Rating Criteria */}
               <div className="space-y-6 mb-6">
                 {evaluationCriteria.map((criteria) => (
-                  <div key={criteria.id} className="pb-6 border-b border-amber-100 last:border-0">
+                  <div key={criteria.id} className="pb-6 border-b border-slate-200 last:border-0">
                     <h3 className="font-semibold text-gray-900 mb-1">
                       {criteria.name}
                     </h3>
@@ -239,7 +241,7 @@ export function Evaluation() {
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
                   placeholder="팀원에게 전하고 싶은 의견을 작성해주세요..."
-                  className="w-full px-4 py-3 border border-amber-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none"
+                  className={`w-full px-4 py-3 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} resize-none`}
                   rows={4}
                 />
               </div>
@@ -247,14 +249,14 @@ export function Evaluation() {
               {/* Submit Button */}
               <button
                 onClick={() => { submitEvaluationForm(); }}
-                className="w-full px-6 py-3 bg-gradient-to-r from-amber-600 to-orange-500 text-white rounded-full hover:from-amber-700 hover:to-orange-600 transition-all shadow-md">
+                className={`w-full px-6 py-3 ${theme.btn} text-white rounded-full transition-all shadow-md`}>
                 평가 제출
               </button>
             </div>
           ) : (
-            <div className="bg-white rounded-3xl shadow-md p-12 text-center border border-amber-100">
-              <div className="w-16 h-16 bg-gradient-to-r from-amber-100 to-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Star className="w-8 h-8 text-amber-600" />
+            <div className="bg-white rounded-3xl shadow-md p-12 text-center border border-slate-200">
+              <div className={`w-16 h-16 ${theme.bgMedium} rounded-full flex items-center justify-center mx-auto mb-4`}>
+                <Star className={`w-8 h-8 ${theme.textAccent}`} />
               </div>
               <h3 className="text-lg font-semibold text-gray-900 mb-2">
                 평가할 팀원을 선택해주세요

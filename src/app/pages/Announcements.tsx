@@ -4,6 +4,7 @@ import api from "../store/api";
 import { useParams } from "react-router";
 import { useSelector } from "react-redux";
 import { RootState } from "../store";
+import { useTheme } from "../contexts/ThemeContext";
 
 type Announcement = {
   id: number;
@@ -56,6 +57,7 @@ const fetchDetailAnnouncementData = async (notice_id: string) => {
 export function Announcements() {
   const params = useParams();
   const teamId = params.teamId ?? "";
+  const { theme } = useTheme();
   const myUserId = useSelector((state: RootState) => state.auth.userId);
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -132,7 +134,7 @@ export function Announcements() {
         </div>
         {isLeader && (
           <button onClick={() => setShowForm(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-500 text-white rounded-xl hover:from-blue-700 hover:to-indigo-600 transition-all shadow-sm text-sm"
+            className={`flex items-center gap-2 px-4 py-2 ${theme.btn} text-white rounded-xl transition-all shadow-sm text-sm`}
           >
             <Plus className="w-4 h-4" />공지 작성
           </button>
@@ -154,19 +156,19 @@ export function Announcements() {
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">제목</label>
                 <input type="text" value={formTitle} onChange={e => setFormTitle(e.target.value)}
                   placeholder="공지 제목을 입력하세요"
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  className={`w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none ${theme.focusRing}`}
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1.5">내용</label>
                 <textarea value={formContent} onChange={e => setFormContent(e.target.value)}
                   placeholder="공지 내용을 입력하세요" rows={5}
-                  className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+                  className={`w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none ${theme.focusRing} resize-none`}
                 />
               </div>
               <div className="flex gap-3 mt-6">
                 <button onClick={handleSubmit} disabled={!formTitle.trim() || !formContent.trim()}
-                  className="flex-1 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-500 text-white rounded-xl hover:from-blue-700 hover:to-indigo-600 transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className={`flex-1 py-2.5 ${theme.btn} text-white rounded-xl transition-all shadow-sm text-sm disabled:opacity-50 disabled:cursor-not-allowed`}
                 >
                   등록
                 </button>
@@ -209,9 +211,9 @@ export function Announcements() {
             {pinned.map(a => (
               <div key={a.id}
                 onClick={() => handleAnnouncementClick(a)}
-                className="bg-blue-50 border border-blue-200 rounded-2xl p-5 cursor-pointer hover:shadow-md transition-all">
+                className={`${theme.bgLight} border ${theme.borderAccent} rounded-2xl p-5 cursor-pointer hover:shadow-md transition-all`}>
                 <div className="flex items-start gap-3">
-                  <Pin className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" />
+                  <Pin className={`w-4 h-4 ${theme.textAccent} mt-0.5 shrink-0`} />
                   <div className="flex-1">
                     <h3 className="font-semibold text-slate-900 mb-1.5 text-sm">{a.title}</h3>
                     <p className="text-slate-600 text-sm mb-3 line-clamp-2">{a.content}</p>

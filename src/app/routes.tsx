@@ -1,35 +1,26 @@
 import { createBrowserRouter } from "react-router";
-import { MainPage } from "./pages/MainPage";
-import { DashboardLayout } from "./components/DashboardLayout";
-import { Dashboard } from "./pages/Dashboard";
-import { Announcements } from "./pages/Announcements";
-import { Schedule } from "./pages/Schedule";
-import { Tasks } from "./pages/Tasks";
-import { FileStorage } from "./pages/FileStorage";
-import { Chat } from "./pages/Chat";
-import { Profile } from "./pages/Profile";
-import { Evaluation } from "./pages/Evaluation";
 
+// 라우트별 코드 스플리팅(lazy) — 초기 번들을 줄여 첫 로딩 속도를 개선한다.
 export const router = createBrowserRouter([
   {
     path: "/",
-    Component: MainPage,
+    lazy: async () => ({ Component: (await import("./pages/MainPage")).MainPage }),
   },
   {
     path: "/team/:teamId",
-    Component: DashboardLayout,
+    lazy: async () => ({ Component: (await import("./components/DashboardLayout")).DashboardLayout }),
     children: [
-      { index: true, Component: Dashboard },
-      { path: "announcements", Component: Announcements },
-      { path: "schedule", Component: Schedule },
-      { path: "tasks", Component: Tasks },
-      { path: "files", Component: FileStorage },
-      { path: "chat", Component: Chat },
-      { path: "evaluation", Component: Evaluation },
+      { index: true, lazy: async () => ({ Component: (await import("./pages/Dashboard")).Dashboard }) },
+      { path: "announcements", lazy: async () => ({ Component: (await import("./pages/Announcements")).Announcements }) },
+      { path: "schedule", lazy: async () => ({ Component: (await import("./pages/Schedule")).Schedule }) },
+      { path: "tasks", lazy: async () => ({ Component: (await import("./pages/Tasks")).Tasks }) },
+      { path: "files", lazy: async () => ({ Component: (await import("./pages/FileStorage")).FileStorage }) },
+      { path: "chat", lazy: async () => ({ Component: (await import("./pages/Chat")).Chat }) },
+      { path: "evaluation", lazy: async () => ({ Component: (await import("./pages/Evaluation")).Evaluation }) },
     ],
   },
   {
     path: "/profile",
-    Component: Profile,
+    lazy: async () => ({ Component: (await import("./pages/Profile")).Profile }),
   },
 ]);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, FileText, Presentation, File, Trash2, X, Plus } from "lucide-react";
 import { useParams } from "react-router";
 import api from "../store/api";
+import { useTheme } from "../contexts/ThemeContext";
 
 interface ReferenceFile {
   id: number;
@@ -18,6 +19,7 @@ interface FileStorageProps {
 export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
   const { teamId: routeTeamId } = useParams<{ teamId: string }>();
   const teamId = propsTeamId || routeTeamId;
+  const { theme } = useTheme();
 
   const [files, setFiles] = useState<ReferenceFile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -89,7 +91,7 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
         </div>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-2xl shadow-md hover:opacity-95 transition-all text-sm"
+          className={`flex items-center gap-2 px-5 py-3 ${theme.btn} text-white font-semibold rounded-2xl shadow-md transition-all text-sm`}
         >
           <Plus className="w-4 h-4" />자료 등록
         </button>
@@ -98,31 +100,31 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
       {isLoading ? (
         <div className="text-center py-20 text-gray-500 font-medium">자료 목록을 불러오는 중...</div>
       ) : files.length === 0 ? (
-        <div className="bg-white rounded-3xl border border-dashed border-amber-200 p-16 text-center shadow-sm">
-          <File className="w-12 h-12 text-amber-300 mx-auto mb-3" />
+        <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-16 text-center shadow-sm">
+          <File className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <p className="text-gray-500 font-medium">등록된 자료가 없습니다.</p>
           <p className="text-xs text-gray-400 mt-1">우측 상단 버튼을 통해 첫 번째 자료를 등록해보세요.</p>
         </div>
       ) : (
-        <div className="bg-white rounded-3xl shadow-md border border-amber-100 overflow-hidden">
+        <div className="bg-white rounded-3xl shadow-md border border-slate-200 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-amber-50/50 border-b border-amber-100 text-gray-700 font-semibold text-sm">
+                <tr className="bg-slate-50 border-b border-slate-200 text-gray-700 font-semibold text-sm">
                   <th className="p-4 pl-6">파일명</th>
                   <th className="p-4">올린이</th>
                   <th className="p-4">등록 일자</th>
                   <th className="p-4 pr-6 text-right">작업</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-amber-50 text-gray-700 text-sm">
+              <tbody className="divide-y divide-slate-100 text-gray-700 text-sm">
                 {files.map(file => (
-                  <tr key={file.id} className="hover:bg-amber-50/20 transition-colors">
+                  <tr key={file.id} className="hover:bg-slate-50 transition-colors">
                     <td className="p-4 pl-6 font-medium text-gray-900">
                       <div className="flex items-center gap-3 max-w-md">
                         {getFileIcon(file.file_name)}
                         <a href={file.file_url} target="_blank" rel="noopener noreferrer"
-                          className="truncate hover:text-amber-700 hover:underline" title={file.file_name}>
+                          className="truncate hover:underline" title={file.file_name}>
                           {file.file_name}
                         </a>
                       </div>
@@ -132,7 +134,7 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
                     <td className="p-4 pr-6 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <a href={file.file_url} target="_blank" rel="noopener noreferrer"
-                          className="p-2 text-amber-600 hover:bg-amber-50 rounded-xl transition-colors" title="열기">
+                          className="p-2 text-slate-500 hover:bg-slate-100 rounded-xl transition-colors" title="열기">
                           <Link className="w-4 h-4" />
                         </a>
                         <button onClick={() => handleDelete(file.id)}
@@ -151,14 +153,14 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-amber-100 relative">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative">
             <button onClick={closeModal} disabled={isSubmitting}
               className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100">
               <X className="w-5 h-5" />
             </button>
 
             <h2 className="text-xl font-bold text-gray-900 mb-2 flex items-center gap-2">
-              <Plus className="w-5 h-5 text-amber-600" />자료 등록
+              <Plus className={`w-5 h-5 ${theme.textAccent}`} />자료 등록
             </h2>
             <p className="text-xs text-gray-500 mb-6">파일 이름과 공유 URL을 입력하세요. (Google Drive, GitHub 등)</p>
 
@@ -167,14 +169,14 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
                 <label className="block text-sm font-medium text-gray-700 mb-1">파일 이름</label>
                 <input type="text" value={fileName} onChange={e => setFileName(e.target.value)}
                   placeholder="예: 최종 발표자료.pptx"
-                  className="w-full px-4 py-2.5 border border-amber-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                  className={`w-full px-4 py-2.5 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} text-sm`}
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">파일 URL</label>
                 <input type="url" value={fileUrl} onChange={e => setFileUrl(e.target.value)}
                   placeholder="https://drive.google.com/..."
-                  className="w-full px-4 py-2.5 border border-amber-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+                  className={`w-full px-4 py-2.5 border ${theme.borderAccent} rounded-2xl focus:outline-none ${theme.focusRing} text-sm`}
                 />
               </div>
             </div>
@@ -185,7 +187,7 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
                 취소
               </button>
               <button onClick={handleSubmit} disabled={!fileName.trim() || !fileUrl.trim() || isSubmitting}
-                className="px-5 py-2.5 rounded-2xl text-sm font-semibold bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md hover:opacity-95 disabled:opacity-40 transition-all">
+                className={`px-5 py-2.5 rounded-2xl text-sm font-semibold ${theme.btn} text-white shadow-md disabled:opacity-40 transition-all`}>
                 {isSubmitting ? "등록 중..." : "등록"}
               </button>
             </div>

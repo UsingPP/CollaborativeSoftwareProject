@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import api from "../store/api";
 import { Plus, Filter, X } from "lucide-react";
 import { useParams } from "react-router";
+import { useTheme } from "../contexts/ThemeContext";
 
 interface Task {
   id: number;
@@ -22,6 +23,7 @@ interface CreateTaskParams {
 
 export function Tasks() {
   const { teamId } = useParams<{ teamId: string }>();
+  const { theme } = useTheme();
 
   const [filterMyTasks, setFilterMyTasks] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -111,35 +113,35 @@ export function Tasks() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-8">
-        <div className="bg-white rounded-2xl p-6 border border-blue-100">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200">
           <div className="text-sm text-gray-600 mb-1">진행 전</div>
           <div className="text-3xl font-bold text-orange-600">{tasks.filter(t => t.status === 'To do').length}</div>
         </div>
-        <div className="bg-white rounded-2xl p-6 border border-blue-100">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200">
           <div className="text-sm text-gray-600 mb-1">진행 중</div>
           <div className="text-3xl font-bold text-amber-600">{tasks.filter(t => t.status === 'In progress').length}</div>
         </div>
-        <div className="bg-white rounded-2xl p-6 border border-blue-100">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200">
           <div className="text-sm text-gray-600 mb-1">완료</div>
           <div className="text-3xl font-bold text-green-600">{tasks.filter(t => t.status === 'Done').length}</div>
         </div>
-        <div className="bg-white rounded-2xl p-6 border border-blue-100">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200">
           <div className="text-sm text-gray-600 mb-1">전체</div>
-          <div className="text-3xl font-bold text-blue-600">{tasks.length}</div>
+          <div className={`text-3xl font-bold ${theme.textAccent}`}>{tasks.length}</div>
         </div>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-md border border-blue-100 overflow-hidden">
-        <div className="p-6 border-b border-blue-100 flex justify-between items-center">
+      <div className="bg-white rounded-3xl shadow-md border border-slate-200 overflow-hidden">
+        <div className="p-6 border-b border-slate-200 flex justify-between items-center">
           <h2 className="text-xl font-semibold text-gray-900">업무 목록</h2>
           <div className="flex gap-2">
             <button onClick={() => setFilterMyTasks(!filterMyTasks)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors ${filterMyTasks ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+              className={`px-4 py-2 rounded-xl text-sm font-medium transition-colors ${filterMyTasks ? `${theme.bgMedium} ${theme.textDark}` : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
             >
               <Filter className="w-4 h-4 inline mr-2" />내 업무
             </button>
             <button onClick={() => setIsModalOpen(true)}
-              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
+              className={`px-4 py-2 ${theme.btn} text-white rounded-xl text-sm font-medium transition-colors`}
             >
               <Plus className="w-4 h-4 inline mr-2" />추가
             </button>
@@ -184,7 +186,7 @@ export function Tasks() {
 
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-blue-100">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-2xl font-bold text-gray-900">새 업무 추가</h2>
               <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600">
@@ -196,14 +198,14 @@ export function Tasks() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">업무명</label>
                 <input type="text" value={newTitle} onChange={e => setNewTitle(e.target.value)}
                   placeholder="업무명 입력"
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={`w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none ${theme.focusRing}`}
                   required
                 />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">마감일</label>
                 <input type="date" value={newDueDate} onChange={e => setNewDueDate(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className={`w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none ${theme.focusRing}`}
                   required
                 />
               </div>
@@ -214,7 +216,7 @@ export function Tasks() {
                   취소
                 </button>
                 <button type="submit"
-                  className="flex-1 py-2 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 transition-colors"
+                  className={`flex-1 py-2 ${theme.btn} text-white rounded-xl font-medium transition-colors`}
                 >
                   추가
                 </button>
