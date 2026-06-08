@@ -1,77 +1,35 @@
-# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v5)
+# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v6)
 
-> 분석 기준일: 2026-06-05
+> 분석 기준일: 2026-06-08
+> **v6 업데이트**: v5의 버그 전부 해결·배포 + 회의 일정/자료 파일 업로드 신규 연동 + 테마·성능 개선
 > **v5 업데이트**: 현재 버그 섹션 추가, CORS/422 에러 원인 분석
 > **v4 업데이트**: 로그인 500 수정 + status 값 정합 + Schedule 멤버 조회 수정
 
 ---
 
-## 🔴 현재 버그 (고쳐야 할 것)
+## ✅ 해결 완료 (2026-06-08 배포)
 
-### [Critical] 로그인 CORS 에러
+> 프론트 `UsingPP/CollaborativeSoftwareProject` main `5604a7f` (S3 배포),
+> 백엔드 `26-1-Cloude-Computing/TeamTeam_backend` main `7201f3d` (Actions #25 성공).
 
-**증상**: S3 프론트에서 로그인 시도 시 브라우저 콘솔 `No 'Access-Control-Allow-Origin' header`
+### 신규 연동
+- **회의 일정**: `GET/POST /api/teams/{id}/meetings` ↔ `Schedule.tsx`. DB `meeting` 테이블에 영속(새로고침 유지). 이전엔 없는 `/meetings` 호출로 404가 났음.
+- **자료 파일 업로드**: `POST /api/teams/{id}/references/upload` ↔ `FileStorage.tsx` "파일 업로드" 탭. Supabase Storage `references`(public) 버킷, 최대 20MB.
 
-**원인**: EC2 컨테이너가 구버전으로 실행 중 (`CORS_ORIGINS=*` + `allow_credentials=True` 조합은 브라우저 차단)
+### v5 "현재 버그" — 전부 해결
+- ~~[Critical] 로그인 CORS~~ → 실제 원인은 Secrets Manager의 무효 `SUPABASE_SERVICE_KEY`. 키 교체 + 컨테이너 재시작.
+- ~~[Critical] 로그인 422~~ → 로그인 input `type="email"` + 이메일 placeholder.
+- ~~[Critical] 비밀번호 콘솔 노출~~ → `console.log` 제거(+ 전 디버그 로그 정리).
+- ~~[High] 대시보드 인증 가드 없음~~ → 비로그인 `/team/:id` → `/` 리다이렉트.
+- ~~[High] 빈 팀 목록 시 더미 데이터~~ → `dumpTeams` 등 더미 전면 제거, 빈/없음 상태 UI.
+- ~~[Medium] 디버그 console.log 잔류~~ → 제거.
 
-**수정 위치**: 코드 변경 불필요 — EC2 컨테이너 재배포로 해결
-```bash
-# EC2 SSH 접속 후
-docker compose pull && docker compose up -d
-```
-
----
-
-### [Critical] 로그인 422 에러
-
-**증상**: 로그인 시 서버 422 Unprocessable Entity
-
-**원인**: [MainPage.tsx:343](../src/app/pages/MainPage.tsx) 로그인 input placeholder가 "아이디"인데, 백엔드 `LoginRequest.email`은 `EmailStr` — 이메일 형식 아닌 값 입력 시 FastAPI 422 반환
-
-**수정 방법**: `MainPage.tsx` `LoginModal`의 input placeholder를 "이메일"로 변경
-
----
-
-### [Critical] 비밀번호 콘솔 노출
-
-**파일**: [MainPage.tsx:54](../src/app/pages/MainPage.tsx)
-
-```ts
-// 제거 필요
-console.log({ email: `${user_id}`, password: `${password}` });
-```
-
----
-
-### [High] 대시보드 인증 가드 없음
-
-**파일**: [DashboardLayout.tsx](../src/app/components/DashboardLayout.tsx)
-
-비로그인 상태로 `/team/1`을 직접 URL 입력해도 대시보드가 열림. `useSelector(isLoggedIn)` 체크 후 미로그인이면 `/`로 navigate 추가 필요.
-
----
-
-### [High] 빈 팀 목록 → 더미 데이터 표시
-
-**파일**: [DashboardLayout.tsx:58-73](../src/app/components/DashboardLayout.tsx)
-
-```ts
-if (teams.length === 0) throw new Error("에러가 발생했습니다!");
-// catch에서 dumpTeams (하드코딩 더미)로 대체
-```
-
-신규 유저(팀 없음)도 더미 팀을 보게 됨. `teams.length === 0` throw 제거하고 "참여 중인 팀이 없습니다" UI로 처리 필요.
-
----
-
-### [Medium] 디버그 코드 잔류
-
-**파일**: [DashboardLayout.tsx:57,69](../src/app/components/DashboardLayout.tsx)
-
-```ts
-console.log(teams);   // 57번째 줄
-console.log(1);       // 69번째 줄
-```
+### 그 외 정리
+- 팀원 '알 수 없음' → `member.user.name` 경로로 정정(Dashboard/Chat).
+- 사이드바 '박미소' 하드코딩 → `/api/users/me` 실제 이름.
+- AI 프롬프트(채팅): 방 미선택 가드 + 스피너 + 실제 에러 메시지.
+- 공지 작성 권한 `isLeader=true` 하드코딩 → 팀 `leader_id`로 도출.
+- 테마 localStorage 저장 + 전 페이지 테마 토큰화 / 라우트 lazy 코드 스플리팅(초기 JS 404KB→308KB).
 
 ---
 

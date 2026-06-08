@@ -52,14 +52,21 @@ aws s3 sync dist/ s3://teamteam-frontend-bucket --delete
 | Task status | `To do` / `In progress` / `Done` |
 | Team status | `진행중` / `종료` |
 
-## 알려진 버그 (2026-06-05)
+## 주요 기능/페이지
 
-| 우선순위 | 파일 | 버그 내용 |
-|---------|------|----------|
-| 🔴 Critical | `MainPage.tsx:54` | `console.log({ email, password })` — 비밀번호 콘솔 노출 |
-| 🔴 Critical | `MainPage.tsx:343` | 로그인 placeholder "아이디" → 422 에러 유발. "이메일"로 변경 필요 |
-| 🟡 High | `DashboardLayout.tsx` | 비로그인 상태로 `/team/:id` 직접 접근 가능 — 인증 가드 없음 |
-| 🟡 High | `DashboardLayout.tsx:58-73` | `teams.length === 0` → 더미 데이터 표시. 신규 유저에게 잘못된 팀 노출 |
-| 🟢 Medium | `DashboardLayout.tsx:57,69` | `console.log(teams)`, `console.log(1)` 디버그 코드 잔류 |
+| 페이지 | 설명 |
+|--------|------|
+| 일정 (`Schedule.tsx`) | 회의 일정 생성/조회(`/meetings` API 영속) + AI 스케줄 추천 |
+| 자료실 (`FileStorage.tsx`) | 파일 직접 업로드(Storage) / 링크 등록 |
+| 채팅 (`Chat.tsx`) | 실시간 채팅(WS) + AI 프롬프트 생성 |
+| 대시보드/공지/업무/평가 | 팀 대시보드, 공지(팀장만 작성), 업무 칸반, 상호평가 |
 
-자세한 연동 현황은 [docs/backend_frontend_gap_analysis.md](docs/backend_frontend_gap_analysis.md) 참고.
+- **테마**: `ThemeContext` — 5색 테마, localStorage 저장(새로고침 유지), 전 페이지 적용
+- **라우팅**: `routes.tsx` lazy 코드 스플리팅 (초기 번들 축소)
+
+## 알려진 버그 — ✅ 전부 해결 (2026-06-08)
+
+2026-06-05 기준의 로그인 CORS/422/비밀번호 노출, 대시보드 인증 가드, 빈 팀 더미 데이터,
+디버그 로그, 팀원 '알 수 없음', 사이드바 이름 등은 **모두 수정·배포 완료**.
+
+자세한 연동 현황은 [docs/backend_frontend_gap_analysis.md](docs/backend_frontend_gap_analysis.md) (v6) 참고.
