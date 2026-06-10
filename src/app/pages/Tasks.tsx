@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import api from "../store/api";
-import { Plus, Filter, X, ChevronDown, Check } from "lucide-react";
+import { Plus, Filter, X, ChevronDown, Check, Trash2 } from "lucide-react";
 import { useParams } from "react-router";
 import { useTheme } from "../contexts/ThemeContext";
 import { setCache, swrLoad } from "../store/dataCache";
@@ -152,6 +152,24 @@ export function Tasks() {
     }
   };
 
+  // 업무 삭제 — 낙관적 업데이트 후 실패 시 롤백
+  const handleDeleteTask = async (id: number) => {
+    const target = tasks.find(t => t.id === id);
+    if (!target) return;
+    if (!confirm(`'${target.task_name}' 업무를 삭제할까요?`)) return;
+    const prevTasks = tasks;
+    const updated = tasks.filter(t => t.id !== id);
+    setTasks(updated);
+    setCache(tasksCacheKey, updated);
+    try {
+      await api.delete(`/api/tasks/${id}`);
+    } catch {
+      setTasks(prevTasks);
+      setCache(tasksCacheKey, prevTasks);
+      alert("업무 삭제에 실패했습니다. 잠시 후 다시 시도해주세요.");
+    }
+  };
+
   const displayedTasks = tasks.filter(t => {
     if (filterAssignee === "all") return true;
     if (filterAssignee === "__me__") return t.assignee_name === currentUser;
@@ -249,19 +267,20 @@ export function Tasks() {
                 <th className="px-6 py-3 text-sm font-semibold text-gray-700">담당자</th>
                 <th className="px-6 py-3 text-sm font-semibold text-gray-700">마감일</th>
                 <th className="px-6 py-3 text-sm font-semibold text-gray-700">상태</th>
+                <th className="px-6 py-3 text-sm font-semibold text-gray-700 text-right">관리</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {isLoading ? (
                 Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i}>
-                    {[40, 24, 28, 16].map((w, j) => (
+                    {[40, 24, 28, 16, 12].map((w, j) => (
                       <td key={j} className="px-6 py-4"><div className="h-4 bg-slate-200/70 rounded animate-pulse" style={{ width: `${w}%` }} /></td>
                     ))}
                   </tr>
                 ))
               ) : displayedTasks.length === 0 ? (
-                <tr><td colSpan={4} className="px-6 py-8 text-center text-gray-500">업무가 없습니다.</td></tr>
+                <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">업무가 없습니다.</td></tr>
               ) : (
                 displayedTasks.map(task => (
                   <tr key={task.id} className="hover:bg-gray-50 transition-colors">
@@ -321,6 +340,13 @@ export function Tasks() {
                           </div>
                         )}
                       </div>
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      <button onClick={() => handleDeleteTask(task.id)} title="업무 삭제"
+                        className="p-1.5 text-gray-300 hover:text-rose-500 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))

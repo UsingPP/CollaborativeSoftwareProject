@@ -1,6 +1,7 @@
-# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v6)
+# 백엔드 구현 기능 vs 프론트엔드 연동 현황 분석 (v7)
 
-> 분석 기준일: 2026-06-08
+> 분석 기준일: 2026-06-11
+> **v7 업데이트(2026-06-10~11)**: 자동 로그아웃(크로스도메인 refresh) 수정, Gemini 실연동(`gemini-2.5-flash`), 공지 고정 API(`PATCH /api/notices/{id}/pin`), 상호평가 DB 조회·수정(`GET …/evaluations/me` + submit upsert), 업무 담당자 재배정(`update_task` `assignee_id`), **AI 일정 2단계 워크플로우**(`ai-schedule/analyze·plan·confirm`)+인원별 할당, 다가오는 일정 Top5, 체감속도(SWR+영속캐시+프리페치+스켈레톤). 상세는 `CLAUDE_CONTEXT.md`의 "2026-06-10~11 작업" 및 `TeamTeam_backend/docs/recent_changes.md` 참고.
 > **v6 업데이트**: v5의 버그 전부 해결·배포 + 회의 일정/자료 파일 업로드 신규 연동 + 테마·성능 개선
 > **v5 업데이트**: 현재 버그 섹션 추가, CORS/422 에러 원인 분석
 > **v4 업데이트**: 로그인 500 수정 + status 값 정합 + Schedule 멤버 조회 수정

@@ -8,7 +8,7 @@ import {
 } from "../store/resources";
 import {
   Plus, ChevronLeft, ChevronRight, Users, Sparkles, Check, X,
-  HelpCircle, ListChecks, CalendarClock,
+  HelpCircle, ListChecks, CalendarClock, Trash2,
 } from "lucide-react";
 
 interface Meeting { id: number; date: string; time: string; title: string; description: string; }
@@ -94,11 +94,11 @@ export function Schedule() {
   const availableMembers = selectedDateStr != null ? teamMembers.filter(m => availability[`${selectedDateStr}-${m}`]) : [];
 
   // ── 통합 일정(마일스톤): 회의 + 업무 마감 + 프로젝트 마감 ──
-  type Milestone = { date: string; label: string; type: "deadline" | "meeting" | "task"; sub?: string };
+  type Milestone = { id?: number; date: string; label: string; type: "deadline" | "meeting" | "task"; sub?: string };
   const milestones: Milestone[] = (() => {
     const items: Milestone[] = [];
-    meetings.forEach(m => items.push({ date: m.date, label: m.title, type: "meeting", sub: m.time }));
-    tasks.forEach(t => { if (t.due_date) items.push({ date: String(t.due_date), label: t.task_name, type: "task", sub: t.assignee_name || undefined }); });
+    meetings.forEach(m => items.push({ id: m.id, date: m.date, label: m.title, type: "meeting", sub: m.time }));
+    tasks.forEach(t => { if (t.due_date) items.push({ id: t.id, date: String(t.due_date), label: t.task_name, type: "task", sub: t.assignee_name || undefined }); });
     if (teamInfo?.deadline) items.push({ date: String(teamInfo.deadline), label: "프로젝트 마감", type: "deadline" });
     return items;
   })();
@@ -157,11 +157,13 @@ export function Schedule() {
     setIsAiLoading(true);
     try {
       const res = await api.post(`/api/teams/${teamId}/ai-schedule/plan`, { goal: aiGoal, deadline: aiDeadline, tasks: finalTasks });
+      const fallbackMember = members[0] ?? null;
       const arr: Assignment[] = (res.data?.assignments ?? []).map((a: any) => ({
         task_name: a.task_name,
         due_date: a.due_date ?? "",
-        assignee_id: a.assignee_id ?? null,
-        assignee_name: a.assignee_name ?? null,
+        // 미배정이 생기지 않도록: 배정이 없으면 첫 번째 팀원에게 기본 배정
+        assignee_id: a.assignee_id ?? fallbackMember?.id ?? null,
+        assignee_name: a.assignee_name ?? fallbackMember?.name ?? null,
       }));
       setAssignments(arr);
       setAiPhase("assign");
@@ -184,7 +186,8 @@ export function Schedule() {
           assignee_id: a.assignee_id,
           assignee_name: a.assignee_name,
         })),
-        create_meetings: true,
+        // 일정(회의)과 업무가 중복 등록되지 않도록 업무로만 등록한다.
+        create_meetings: false,
       });
       // 업무 관리·대시보드·일정이 새 데이터를 받도록 캐시 무효화 후 재조회
       invalidateCache(cacheKeys.tasks(teamId));
@@ -193,11 +196,32 @@ export function Schedule() {
       await Promise.all([fetchMeetings(), fetchTasksList()]);
       setAiPhase("idle");
       setAiGoal(""); setAiTaskList([]); setAssignments([]); setSelectedSuggested(new Set());
-      alert("AI 추천 일정이 업무 관리와 일정에 반영되었습니다.");
+      alert("AI 추천 일정이 업무 관리에 반영되었습니다.");
     } catch {
       alert("일정 확정에 실패했습니다. (팀장만 확정할 수 있어요)");
     } finally {
       setIsAiLoading(false);
+    }
+  };
+
+  // ── 업무/회의 삭제 ──
+  const handleDeleteMilestone = async (m: Milestone) => {
+    if (!teamId || m.id == null || m.type === "deadline") return;
+    const kind = m.type === "meeting" ? "회의" : "업무";
+    if (!confirm(`'${m.label}' ${kind}을(를) 삭제할까요?`)) return;
+    try {
+      if (m.type === "meeting") {
+        await api.delete(`/api/meetings/${m.id}`);
+        invalidateCache(cacheKeys.meetings(teamId));
+        await fetchMeetings();
+      } else {
+        await api.delete(`/api/tasks/${m.id}`);
+        invalidateCache(cacheKeys.tasks(teamId));
+        await fetchTasksList();
+      }
+      invalidateCache(cacheKeys.dashboard(teamId));
+    } catch {
+      alert(`${kind} 삭제에 실패했습니다. 잠시 후 다시 시도해주세요.`);
     }
   };
 
@@ -354,7 +378,7 @@ export function Schedule() {
                 </button>
                 <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-80 bg-slate-800 text-white text-xs rounded-xl px-4 py-3 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50 pointer-events-none leading-relaxed">
                   <p className="font-semibold text-indigo-300 mb-1 flex items-center gap-1"><Sparkles className="w-3.5 h-3.5" />어떻게 동작하나요?</p>
-                  ① AI가 <span className="font-semibold text-white">빠진 할 일이 없는지 점검·되묻고</span>, ② 마감일과 <span className="font-semibold text-white">담당 팀원</span>을 배정해줘요. ③ 팀장이 확정하면 <span className="font-semibold text-white">업무 관리·일정에 자동 반영</span>됩니다.
+                  ① AI가 <span className="font-semibold text-white">빠진 할 일이 없는지 점검·되묻고</span>, ② 마감일과 <span className="font-semibold text-white">담당 팀원</span>을 배정해줘요. ③ 팀장이 확정하면 <span className="font-semibold text-white">업무 관리에 자동 반영</span>됩니다.
                   <span className="absolute top-full left-1/2 -translate-x-1/2 w-3 h-3 bg-slate-800 rotate-45 -mt-1.5" />
                 </div>
               </div>
@@ -393,6 +417,15 @@ export function Schedule() {
                         <p className="text-xs text-gray-400 mt-0.5">{m.date}{m.sub ? ` · ${m.sub}` : ""}</p>
                       </div>
                       <span className={`text-xs font-bold shrink-0 ${m.type === "deadline" ? "text-red-500" : theme.textDark}`}>{dDay(m.date)}</span>
+                      {m.type !== "deadline" && m.id != null && (
+                        <button
+                          onClick={() => handleDeleteMilestone(m)}
+                          title={m.type === "meeting" ? "회의 삭제" : "업무 삭제"}
+                          className="shrink-0 p-1 text-gray-300 hover:text-rose-500 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -500,7 +533,7 @@ export function Schedule() {
               <Sparkles className="w-6 h-6 text-indigo-600" />
               <h2 className="text-xl font-bold text-gray-900">AI 추천 일정 & 담당자</h2>
             </div>
-            <p className="text-sm text-gray-600 mb-4">마감일과 담당자를 검토·수정한 뒤 확정하면 <span className="font-semibold">업무 관리</span>와 <span className="font-semibold">일정</span>에 등록됩니다.</p>
+            <p className="text-sm text-gray-600 mb-4">마감일과 담당자를 검토·수정한 뒤 확정하면 <span className="font-semibold">업무 관리</span>에 등록됩니다.</p>
 
             <div className="space-y-2 mb-6">
               <div className="grid grid-cols-[1fr_auto_auto] gap-2 px-2 text-xs font-semibold text-gray-400">
@@ -519,7 +552,6 @@ export function Schedule() {
                       setAssignments(prev => prev.map((x, i) => i === idx ? { ...x, assignee_id: id, assignee_name: name } : x));
                     }}
                     className="px-2 py-1 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-400 bg-white">
-                    <option value="">미배정</option>
                     {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
                 </div>
@@ -530,7 +562,7 @@ export function Schedule() {
               <button onClick={handleRejectAi} className="flex-1 py-3 bg-gray-100 text-gray-700 rounded-full font-medium hover:bg-gray-200 transition-colors flex items-center justify-center gap-2"><X className="w-4 h-4" />기각</button>
               <button onClick={handleConfirm} disabled={isAiLoading}
                 className="flex-1 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-full font-medium hover:from-indigo-600 hover:to-purple-700 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50">
-                <Check className="w-4 h-4" />{isAiLoading ? "반영 중..." : "확정 — 업무·일정 반영"}
+                <Check className="w-4 h-4" />{isAiLoading ? "반영 중..." : "확정 — 업무 등록"}
               </button>
             </div>
           </div>
