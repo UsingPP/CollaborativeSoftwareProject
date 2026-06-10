@@ -1,10 +1,13 @@
 import { useState, useEffect } from "react";
-import { Pin, Bell, Plus, X } from "lucide-react";
+import { Pin, PinOff, Bell, Plus, X } from "lucide-react";
 import api from "../store/api";
 import { useParams } from "react-router";
 import { useSelector } from "react-redux";
 import { RootState } from "../store";
 import { useTheme } from "../contexts/ThemeContext";
+import { swrLoad } from "../store/dataCache";
+import { cacheKeys, fetchNotices } from "../store/resources";
+import { SkeletonRows } from "../components/Skeleton";
 
 type Announcement = {
   id: number;
@@ -63,6 +66,7 @@ export function Announcements() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const [isLeader, setIsLeader] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   // 현재 사용자가 이 팀의 팀장인지 서버에서 확인해 공지 작성 버튼 노출을 결정한다.
   useEffect(() => {
@@ -78,18 +82,20 @@ export function Announcements() {
     return () => { cancelled = true; };
   }, [teamId, myUserId]);
 
-  const loadAnnouncements = async () => {
-    if (!teamId) return;
-    const data = await fetchAnnouncementsData(teamId);
-    if (Array.isArray(data)) {
-      setAnnouncements(data.map((item: any) => ({
-        id: item.id,
-        title: item.title,
-        author: item.author_name,
-        date: item.created_at.split("T")[0],
-        content: item.content,
-        isPinned: item.is_leader_notice,
-      })));
+  // SWR: 캐시가 있으면 즉시 표시 + 백그라운드 재검증.
+  const loadAnnouncements = () => {
+    if (!teamId) return Promise.resolve(undefined);
+    return swrLoad(cacheKeys.notices(teamId), () => fetchNotices(teamId), setAnnouncements, setIsLoading);
+  };
+
+  // 공지 고정/해제 (팀장 전용)
+  const handleTogglePin = async (a: Announcement, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await api.patch(`/api/notices/${a.id}/pin`, { is_pinned: !a.isPinned });
+      await loadAnnouncements(); // 변경 후 재검증(최신 반영)
+    } catch {
+      alert("공지 고정 상태 변경에 실패했습니다. 팀장만 변경할 수 있어요.");
     }
   };
 
@@ -201,8 +207,11 @@ export function Announcements() {
         </div>
       )}
 
+      {/* 캐시가 없을 때만 스켈레톤 표시(있으면 SWR로 즉시 내용 노출) */}
+      {isLoading && <SkeletonRows rows={4} />}
+
       {/* Pinned */}
-      {pinned.length > 0 && (
+      {!isLoading && pinned.length > 0 && (
         <div className="mb-8">
           <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
             <Pin className="w-3.5 h-3.5" />고정된 공지
@@ -221,6 +230,12 @@ export function Announcements() {
                       <span>{a.author}</span><span>·</span><span>{a.date}</span>
                     </div>
                   </div>
+                  {isLeader && (
+                    <button onClick={(e) => handleTogglePin(a, e)}
+                      className="shrink-0 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-rose-600 hover:bg-white px-2 py-1 rounded-lg transition-colors" title="고정 해제">
+                      <PinOff className="w-3.5 h-3.5" />고정 해제
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -229,6 +244,7 @@ export function Announcements() {
       )}
 
       {/* Regular */}
+      {!isLoading && (
       <div>
         <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3 flex items-center gap-2">
           <Bell className="w-3.5 h-3.5" />일반 공지
@@ -238,10 +254,20 @@ export function Announcements() {
             <div key={a.id}
               onClick={() => handleAnnouncementClick(a)}
               className="bg-white rounded-2xl shadow-sm p-5 hover:shadow-md transition-all border border-slate-200 cursor-pointer">
-              <h3 className="font-semibold text-slate-900 mb-1.5 text-sm">{a.title}</h3>
-              <p className="text-slate-600 text-sm mb-3 line-clamp-2">{a.content}</p>
-              <div className="flex items-center gap-3 text-xs text-slate-400">
-                <span>{a.author}</span><span>·</span><span>{a.date}</span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1">
+                  <h3 className="font-semibold text-slate-900 mb-1.5 text-sm">{a.title}</h3>
+                  <p className="text-slate-600 text-sm mb-3 line-clamp-2">{a.content}</p>
+                  <div className="flex items-center gap-3 text-xs text-slate-400">
+                    <span>{a.author}</span><span>·</span><span>{a.date}</span>
+                  </div>
+                </div>
+                {isLeader && (
+                  <button onClick={(e) => handleTogglePin(a, e)}
+                    className={`shrink-0 inline-flex items-center gap-1 text-xs ${theme.textAccent} ${theme.hoverBgLight} px-2 py-1 rounded-lg transition-colors`} title="공지 고정">
+                    <Pin className="w-3.5 h-3.5" />고정
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -250,6 +276,7 @@ export function Announcements() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

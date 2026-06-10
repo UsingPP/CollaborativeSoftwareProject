@@ -69,11 +69,19 @@ api.interceptors.response.use(
             isRefreshing = true;
 
             try {
-                const res = await api.post("/api/auth/refresh");
+                // 크로스 도메인(S3 http → ALB)에서는 httpOnly 쿠키가 전송되지 않으므로
+                // 로그인 시 받아 저장해 둔 refresh_token을 헤더로도 보낸다.
+                const storedRefresh = localStorage.getItem("refresh_token");
+                const res = await api.post("/api/auth/refresh", null, {
+                    headers: storedRefresh ? { "X-Refresh-Token": storedRefresh } : {},
+                });
                 const newToken = res.data.access_token;
 
                 localStorage.setItem("token", newToken);
                 localStorage.setItem("userId", res.data.user_id);
+                if (res.data.refresh_token) {
+                    localStorage.setItem("refresh_token", res.data.refresh_token);
+                }
 
                 api.defaults.headers.common.Authorization = `Bearer ${newToken}`;
                 originalRequest.headers.Authorization = `Bearer ${newToken}`;
@@ -83,10 +91,11 @@ api.interceptors.response.use(
             } catch (refreshError) {
                 processQueue(refreshError, null);
 
-                // Refresh 실패 → 로그아웃 처리
+                // refresh 토큰까지 만료/무효면 로그아웃 처리한다.
                 localStorage.removeItem("isLoggedIn");
                 localStorage.removeItem("userId");
                 localStorage.removeItem("token");
+                localStorage.removeItem("refresh_token");
                 window.location.href = "/";
                 return Promise.reject(refreshError);
             } finally {

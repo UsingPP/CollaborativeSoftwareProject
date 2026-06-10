@@ -19,14 +19,18 @@ const authSlice = createSlice({
     name: "auth",
     initialState,
     reducers: { 
-        login(state, action: PayloadAction<{ user_id : string, token : string }>) {
+        login(state, action: PayloadAction<{ user_id : string, token : string, refresh_token?: string }>) {
         state.isLoggedIn = true;
         state.userId = action.payload.user_id;
         state.token = action.payload.token;
 
         localStorage.setItem("isLoggedIn", "true");
         localStorage.setItem("userId", action.payload.user_id);
-        localStorage.setItem("token", action.payload.token); 
+        localStorage.setItem("token", action.payload.token);
+        // 크로스 도메인 환경에서 세션 유지를 위해 refresh_token도 보관한다.
+        if (action.payload.refresh_token) {
+            localStorage.setItem("refresh_token", action.payload.refresh_token);
+        }
         },
         logout(state) {
         // 서버에 로그아웃 요청 (refresh_token cookie 삭제 + DB 토큰 삭제)
@@ -41,6 +45,7 @@ const authSlice = createSlice({
         localStorage.removeItem("isLoggedIn");
         localStorage.removeItem("userId");
         localStorage.removeItem("token");
+        localStorage.removeItem("refresh_token");
         },
   },
 });

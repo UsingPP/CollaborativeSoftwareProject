@@ -7,6 +7,11 @@ import { Team } from "../types/tpyes";
 import { useSelector } from "react-redux";
 import { fetchMyteams } from "../pages/MainPage";
 import api from "../store/api";
+import { prefetch } from "../store/dataCache";
+import {
+  cacheKeys, fetchNotices, fetchTasks, fetchMeetings, fetchMemberNames,
+  fetchReferences, fetchChatRooms, fetchEvalStatus, fetchMyEvals,
+} from "../store/resources";
 
 const THEME_COLORS: Record<string, string> = {
   blue: "bg-blue-500",
@@ -49,6 +54,25 @@ export function DashboardLayout() {
       navigate("/");
     }
   }, [isLoggedIn, navigate]);
+
+  // 프리페치: 팀 진입 시 사이드바 다른 탭 데이터를 백그라운드로 미리 캐시에 채운다.
+  // (사용자가 현재 화면을 보는 동안 선로딩 → 탭 클릭 시 즉시 표시. 이미 캐시 있으면 건너뜀)
+  useEffect(() => {
+    if (!teamId || !isLoggedIn) return;
+    const id = teamId;
+    // 약간 지연시켜 현재 페이지의 본 요청과 네트워크 경합을 줄인다.
+    const t = setTimeout(() => {
+      prefetch(cacheKeys.notices(id), () => fetchNotices(id));
+      prefetch(cacheKeys.tasks(id), () => fetchTasks(id));
+      prefetch(cacheKeys.meetings(id), () => fetchMeetings(id));
+      prefetch(cacheKeys.memberNames(id), () => fetchMemberNames(id));
+      prefetch(cacheKeys.references(id), () => fetchReferences(id));
+      prefetch(cacheKeys.chatRooms(id), () => fetchChatRooms(id));
+      prefetch(cacheKeys.evalStatus(id), () => fetchEvalStatus(id));
+      prefetch(cacheKeys.myEvals(id), () => fetchMyEvals(id));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [teamId, isLoggedIn]);
 
   // 사이드바 프로필에 표시할 내 이름을 서버에서 가져온다.
   useEffect(() => {

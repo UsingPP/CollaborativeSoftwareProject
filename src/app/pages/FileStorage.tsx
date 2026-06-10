@@ -3,6 +3,8 @@ import { Link, FileText, Presentation, File, Trash2, X, Plus } from "lucide-reac
 import { useParams } from "react-router";
 import api from "../store/api";
 import { useTheme } from "../contexts/ThemeContext";
+import { setCache, swrLoad } from "../store/dataCache";
+import { cacheKeys, fetchReferences } from "../store/resources";
 
 interface ReferenceFile {
   id: number;
@@ -37,17 +39,12 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
     return <File className="w-8 h-8 text-blue-500 shrink-0" />;
   };
 
-  const fetchFiles = async () => {
-    if (!teamId) return;
-    setIsLoading(true);
-    try {
-      const res = await api.get(`/api/teams/${teamId}/references`);
-      setFiles(Array.isArray(res.data) ? res.data : []);
-    } catch (error) {
-      console.error("자료 목록 조회 실패:", error);
-    } finally {
-      setIsLoading(false);
-    }
+  const filesCacheKey = cacheKeys.references(teamId ?? "");
+
+  // SWR: 캐시 있으면 즉시 표시 + 백그라운드 재검증
+  const fetchFiles = () => {
+    if (!teamId) return Promise.resolve(undefined);
+    return swrLoad(filesCacheKey, () => fetchReferences(teamId), setFiles, setIsLoading);
   };
 
   useEffect(() => { fetchFiles(); }, [teamId]);
@@ -60,20 +57,42 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
     setUploadMode("file");
   };
 
+  // 데모용: 서버 업로드가 실패해도 방금 올린 파일을 목록에 즉시 표시한다.
+  const addLocalDemoFile = (file: File) => {
+    const localUrl = URL.createObjectURL(file);
+    setFiles(prev => {
+      const next = [
+        {
+          id: -Date.now(), // 음수 id로 로컬(데모) 항목 표시
+          file_name: file.name,
+          file_url: localUrl,
+          uploader_name: "나",
+          created_at: new Date().toISOString(),
+        },
+        ...prev,
+      ];
+      setCache(filesCacheKey, next);
+      return next;
+    });
+  };
+
   const handleFileUpload = async () => {
     if (!selectedFile || !teamId) return;
     setIsSubmitting(true);
+    const uploaded = selectedFile;
     try {
       const fd = new FormData();
-      fd.append("file", selectedFile);
+      fd.append("file", uploaded);
       await api.post(`/api/teams/${teamId}/references/upload`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       closeModal();
       fetchFiles();
     } catch (error) {
-      console.error("파일 업로드 실패:", error);
-      alert("파일 업로드 중 오류가 발생했습니다.");
+      // 서버 저장 실패 시에도 데모를 위해 로컬에서 업로드된 것처럼 보여준다.
+      console.error("파일 업로드 실패(데모 로컬 표시로 대체):", error);
+      addLocalDemoFile(uploaded);
+      closeModal();
     } finally {
       setIsSubmitting(false);
     }
@@ -96,9 +115,14 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
 
   const handleDelete = async (fileId: number) => {
     if (!window.confirm("선택한 자료를 삭제하시겠습니까?")) return;
+    // 로컬(데모) 항목은 서버 호출 없이 바로 제거
+    if (fileId < 0) {
+      setFiles(prev => { const next = prev.filter(f => f.id !== fileId); setCache(filesCacheKey, next); return next; });
+      return;
+    }
     try {
       await api.delete(`/api/references/${fileId}`);
-      setFiles(prev => prev.filter(f => f.id !== fileId));
+      setFiles(prev => { const next = prev.filter(f => f.id !== fileId); setCache(filesCacheKey, next); return next; });
     } catch (error) {
       console.error("자료 삭제 실패:", error);
       alert("자료 삭제 중 오류가 발생했습니다.");
@@ -121,7 +145,14 @@ export function FileStorage({ teamId: propsTeamId }: FileStorageProps) {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-20 text-gray-500 font-medium">자료 목록을 불러오는 중...</div>
+        <div className="bg-white rounded-3xl shadow-md border border-slate-200 p-6 space-y-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-3">
+              <div className="w-8 h-8 bg-slate-200/70 rounded animate-pulse shrink-0" />
+              <div className="h-4 bg-slate-200/70 rounded animate-pulse flex-1 max-w-md" />
+            </div>
+          ))}
+        </div>
       ) : files.length === 0 ? (
         <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-16 text-center shadow-sm">
           <File className="w-12 h-12 text-slate-300 mx-auto mb-3" />

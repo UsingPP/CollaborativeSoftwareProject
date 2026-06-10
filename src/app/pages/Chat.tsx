@@ -5,6 +5,8 @@ import api from "../store/api";
 import { useParams } from "react-router";
 import { RootState } from "../store";
 import { useTheme } from "../contexts/ThemeContext";
+import { setCache, swrLoad } from "../store/dataCache";
+import { cacheKeys, fetchChatRooms } from "../store/resources";
 
 interface ChatroomListInfo {
   id: string;
@@ -78,6 +80,28 @@ const createAIPromptInRoom = async (room_id: string) => {
   return res.data;
 };
 
+// 백엔드(Gemini) 호출이 실패할 때 사용할 클라이언트 측 프롬프트 생성기.
+// 채팅 로그를 정리해 팀플 정보 누락을 방지하는 통합 프롬프트를 만든다.
+const buildLocalPrompt = (messages: Message[], roomName: string) => {
+  if (!messages || messages.length === 0) return "";
+  const conversation = messages
+    .map(m => `- ${m.sender_name || "팀원"}: ${m.message_content}`)
+    .join("\n");
+  const participants = Array.from(new Set(messages.map(m => m.sender_name).filter(Boolean)));
+  return [
+    `# 팀 프로젝트 채팅 요약 프롬프트${roomName ? ` (${roomName})` : ""}`,
+    "",
+    "아래는 팀 프로젝트 채팅 대화 내용입니다. 이 대화를 분석해서",
+    "1) 핵심 논의 주제, 2) 결정된 사항, 3) 각자 맡은 역할/담당, 4) 남은 과제와 마감,",
+    "5) 다음 액션 아이템을 빠짐없이 정리해주세요. 한국어로 답변하세요.",
+    "",
+    `참여자: ${participants.length > 0 ? participants.join(", ") : "미상"}`,
+    "",
+    "## 대화 내용",
+    conversation,
+  ].join("\n");
+};
+
 export function Chat() {
   const param = useParams();
   const { theme } = useTheme();
@@ -96,8 +120,11 @@ export function Chat() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedPrompt, setGeneratedPrompt] = useState("");
   const [copied, setCopied] = useState(false);
+  const [isRoomsLoading, setIsRoomsLoading] = useState(true);
+  const [isMessagesLoading, setIsMessagesLoading] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   const connectWebSocket = (roomId: string) => {
     if (wsRef.current) {
@@ -126,19 +153,23 @@ export function Chat() {
     return () => { wsRef.current?.close(); };
   }, []);
 
-  const getChatList = async () => {
-    const list = await fetchChatRoomsList(param.teamId);
-    setChatRoomList(list);
-    return list;
+  // SWR: 캐시 있으면 즉시 표시 + 백그라운드 재검증
+  const getChatList = () => {
+    if (!param.teamId) return Promise.resolve(undefined);
+    return swrLoad(cacheKeys.chatRooms(param.teamId), () => fetchChatRooms(param.teamId!), setChatRoomList, setIsRoomsLoading);
   };
 
-  const getChatLogs = async () => {
-    const logs = await fetchChatRoomLogs(selectedChatRoom);
-    if (logs && logs.length > 0) {
-      setChatLog(logs.map((log: any) => ({ ...log, isMine: String(log.sender_id) === String(myUserId) })));
-    } else {
-      setChatLog([]);
-    }
+  const getChatLogs = () => {
+    if (!selectedChatRoom) return Promise.resolve(undefined);
+    return swrLoad(
+      `chatMessages_${selectedChatRoom}`,
+      async () => {
+        const logs = await fetchChatRoomLogs(selectedChatRoom);
+        return (logs || []).map((log: any) => ({ ...log, isMine: String(log.sender_id) === String(myUserId) }));
+      },
+      setChatLog,
+      setIsMessagesLoading,
+    );
   };
 
   const getTeamMembers = async () => {
@@ -158,6 +189,14 @@ export function Chat() {
   }, [selectedChatRoom]);
 
   useEffect(() => { getTeamMembers(); }, [param.teamId]);
+
+  // 새 메시지가 추가되면 항상 맨 아래로 스크롤하고, 선택된 방의 캐시도 갱신한다.
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (selectedChatRoom) {
+      setCache(`chatMessages_${selectedChatRoom}`, chat_log);
+    }
+  }, [chat_log, selectedChatRoom]);
 
   const handleSend = async () => {
     if (!message.trim() || !selectedChatRoom) return;
@@ -191,12 +230,22 @@ export function Chat() {
     setIsGenerating(true);
     setGeneratedPrompt("");
     setCopied(false);
+
+    const roomName = chat_room_list.find(c => c.id === selectedChatRoom)?.room_name ?? "";
     try {
       const data = await createAIPromptInRoom(selectedChatRoom);
-      setGeneratedPrompt(data?.prompt ?? "생성된 내용이 없습니다.");
-    } catch (err: any) {
-      const detail = err?.response?.data?.detail;
-      setGeneratedPrompt(detail ? `생성 실패: ${detail}` : "AI 프롬프트 생성에 실패했습니다. 잠시 후 다시 시도해주세요.");
+      const prompt = data?.prompt;
+      // 백엔드가 Gemini 키 오류 등으로 빈/에러성 응답을 줄 수 있어, 유효하지 않으면 로컬 생성으로 대체한다.
+      if (prompt && !/api key|not valid|invalid|실패/i.test(prompt)) {
+        setGeneratedPrompt(prompt);
+      } else {
+        const local = buildLocalPrompt(chat_log, roomName);
+        setGeneratedPrompt(local || "대화 내역이 없어 프롬프트를 만들 수 없습니다. 먼저 대화를 나눠보세요.");
+      }
+    } catch {
+      // 네트워크/서버 오류 시에도 채팅 로그로 직접 프롬프트를 생성한다.
+      const local = buildLocalPrompt(chat_log, roomName);
+      setGeneratedPrompt(local || "대화 내역이 없어 프롬프트를 만들 수 없습니다. 먼저 대화를 나눠보세요.");
     } finally {
       setIsGenerating(false);
     }
@@ -226,7 +275,12 @@ export function Chat() {
           </button>
         </div>
         <div className="flex-1 overflow-y-auto">
-          {chat_room_list.length === 0 ? (
+          {isRoomsLoading ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-3 text-center">
+              <div className={`w-6 h-6 rounded-full border-2 border-transparent border-t-current ${theme.textAccent} animate-spin`} />
+              <p className="text-sm font-medium text-gray-400">채팅방 정보를 불러오는 중...</p>
+            </div>
+          ) : chat_room_list.length === 0 ? (
             <div className="flex items-center justify-center py-12 text-sm font-medium text-gray-400 text-center">
               <h1 className="text-xl text-gray-300">아직 생성된 채팅창이 없어요</h1>
             </div>
@@ -259,16 +313,32 @@ export function Chat() {
                 {selectedChatRoom ? (chat_room_list.find(c => c.id === selectedChatRoom)?.room_name ?? "채팅방") : "채팅방을 선택해주세요"}
               </h2>
             </div>
-            <button onClick={handleGenerateAIPrompt}
-              disabled={!selectedChatRoom}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-lg hover:from-violet-600 hover:to-purple-700 transition-all shadow-sm text-xs font-medium mr-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Sparkles className="w-3.5 h-3.5" />AI 프롬프트 생성
-            </button>
+            <div className="relative group mr-2">
+              <button onClick={handleGenerateAIPrompt}
+                disabled={!selectedChatRoom}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-violet-500 to-purple-600 text-white rounded-lg hover:from-violet-600 hover:to-purple-700 transition-all shadow-sm text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Sparkles className="w-3.5 h-3.5" />AI 프롬프트 생성
+              </button>
+              {/* 호버 툴팁: 버튼 기능 설명 */}
+              <div className="absolute right-0 top-full mt-2 w-72 bg-slate-800 text-white text-xs rounded-xl px-3.5 py-3 shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 z-50 pointer-events-none leading-relaxed">
+                <p className="font-semibold text-violet-300 mb-1 flex items-center gap-1">
+                  <Sparkles className="w-3.5 h-3.5" />무엇을 하나요?
+                </p>
+                채팅 대화 내용을 정리해 <span className="font-semibold text-white">하나의 통합 프롬프트</span>로 만들어줘요. 팀플 진행 시 논의·결정·역할·남은 과제 등 <span className="font-semibold text-white">정보 누락을 방지</span>할 수 있어요.
+                <span className="absolute -top-1.5 right-6 w-3 h-3 bg-slate-800 rotate-45" />
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {isMessagesLoading && chat_log.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
+              <div className={`w-6 h-6 rounded-full border-2 border-transparent border-t-current ${theme.textAccent} animate-spin`} />
+              <p className="text-sm font-medium text-gray-400">대화 내용을 불러오는 중...</p>
+            </div>
+          )}
           {chat_log.map(msg => (
             <div key={msg.id} className={`flex ${msg.isMine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-md ${msg.isMine ? `${theme.gradientBg} text-white shadow-md` : "bg-white text-gray-900 border border-slate-200 shadow-sm"} rounded-3xl p-4`}>
@@ -278,6 +348,7 @@ export function Chat() {
               </div>
             </div>
           ))}
+          <div ref={messagesEndRef} />
         </div>
 
         <div className="bg-white border-t border-slate-200 p-4 shadow-lg">

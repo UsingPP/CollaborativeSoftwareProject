@@ -5,6 +5,9 @@ import { Calendar, CheckCircle2, Pin, Users, TrendingUp, PowerOff } from "lucide
 import api from "../store/api";
 import { RootState } from "../store";
 import { useTheme } from "../contexts/ThemeContext";
+import { swrLoad } from "../store/dataCache";
+import { cacheKeys, fetchDashboard } from "../store/resources";
+import { Skeleton } from "../components/Skeleton";
 
 interface TeamDetail {
   id: number;
@@ -45,37 +48,31 @@ export function Dashboard() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [todayTasks, setTodayTasks] = useState<TodayTask[]>([]);
+  const [allTasks, setAllTasks] = useState<TodayTask[]>([]);
+  const [meetings, setMeetings] = useState<{ id: number; date: string; time: string; title: string }[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [progress, setProgress] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isEndingProject, setIsEndingProject] = useState(false);
 
+  const todayStr = new Date().toISOString().split("T")[0];
+
   const isLeader = team ? String(team.leader_id) === String(myUserId) : false;
 
-  const fetchDashboardData = async () => {
-    if (!teamId) return;
-    try {
-      const [teamRes, noticesRes] = await Promise.all([
-        api.get(`/api/teams/${teamId}`),
-        api.get(`/api/teams/${teamId}/notices`),
-      ]);
+  const applySnapshot = (snap: any) => {
+    setTeam(snap.team);
+    setTodayTasks(snap.todayTasks);
+    setMembers(snap.members);
+    setProgress(snap.progress);
+    setAllTasks(snap.allTasks);
+    setMeetings(snap.meetings);
+    setNotices(snap.notices);
+  };
 
-      const teamData = teamRes.data;
-      setTeam(teamData.team ?? teamData);
-      setTodayTasks(teamData.today_tasks ?? []);
-      setMembers(teamData.members ?? []);
-      setProgress(teamData.progress ?? 0);
-
-      if (Array.isArray(noticesRes.data)) {
-        setNotices(noticesRes.data);
-      } else if (teamData.latest_notice) {
-        setNotices([teamData.latest_notice]);
-      }
-    } catch (error) {
-      console.error("Dashboard fetch error:", error);
-    } finally {
-      setIsLoading(false);
-    }
+  // SWR: 캐시 있으면 즉시 표시 + 백그라운드 재검증
+  const fetchDashboardData = () => {
+    if (!teamId) return Promise.resolve(undefined);
+    return swrLoad(cacheKeys.dashboard(teamId), () => fetchDashboard(teamId), applySnapshot, setIsLoading);
   };
 
   useEffect(() => {
@@ -99,8 +96,37 @@ export function Dashboard() {
   const regularNotices = notices.filter(n => !n.is_leader_notice);
   const sortedNotices = [...pinnedNotices, ...regularNotices];
 
+  // 오늘 일정 = 오늘 날짜의 회의 + 오늘 마감 업무 (API의 today_tasks 보강)
+  const todayMeetings = meetings.filter(m => m.date === todayStr);
+  const tasksDueToday = (allTasks.length > 0
+    ? allTasks.filter(t => (t.due_date ?? "").split("T")[0] === todayStr)
+    : todayTasks);
+
+  // 업무 현황 = 전체 업무 상태별 집계 + 미완료 업무 목록
+  const statusCount = {
+    todo: allTasks.filter(t => t.status === "To do").length,
+    inProgress: allTasks.filter(t => t.status === "In progress").length,
+    done: allTasks.filter(t => t.status === "Done").length,
+  };
+  const activeTasks = [...allTasks]
+    .filter(t => t.status !== "Done")
+    .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""))
+    .slice(0, 4);
+
   if (isLoading) {
-    return <div className="p-8 text-center text-slate-500">데이터를 불러오는 중...</div>;
+    return (
+      <div className="p-8">
+        <Skeleton className="h-9 w-64 mb-3" />
+        <Skeleton className="h-4 w-48 mb-8" />
+        <Skeleton className="h-20 w-full rounded-2xl mb-8" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          <Skeleton className="h-48 w-full rounded-3xl" />
+          <Skeleton className="h-48 w-full rounded-3xl" />
+          <Skeleton className="h-48 w-full rounded-3xl" />
+        </div>
+        <Skeleton className="h-40 w-full rounded-3xl" />
+      </div>
+    );
   }
 
   return (
@@ -155,17 +181,32 @@ export function Dashboard() {
           <div className="flex items-center gap-2 mb-4">
             <Calendar className={`w-5 h-5 ${theme.textAccent}`} />
             <h2 className="text-lg font-semibold text-gray-900">오늘 일정</h2>
+            <span className="text-xs text-gray-400 ml-auto">{todayStr}</span>
           </div>
           <div className="space-y-3">
-            {todayTasks.length === 0 ? (
+            {todayMeetings.length === 0 && tasksDueToday.length === 0 ? (
               <p className="text-sm text-gray-400">오늘 예정된 일정이 없습니다.</p>
             ) : (
-              todayTasks.map(task => (
-                <div key={task.id} className="pb-3 border-b border-slate-100 last:border-0">
-                  <p className="font-medium text-gray-900 text-sm">{task.task_name}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{task.assignee_name}</p>
-                </div>
-              ))
+              <>
+                {todayMeetings.map(m => (
+                  <div key={`m-${m.id}`} className="pb-3 border-b border-slate-100 last:border-0 flex items-start gap-2">
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${theme.bgMedium} ${theme.textDark} font-medium shrink-0 mt-0.5`}>회의</span>
+                    <div>
+                      <p className="font-medium text-gray-900 text-sm">{m.title}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{m.time}</p>
+                    </div>
+                  </div>
+                ))}
+                {tasksDueToday.map(task => (
+                  <div key={`t-${task.id}`} className="pb-3 border-b border-slate-100 last:border-0 flex items-start gap-2">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-medium shrink-0 mt-0.5">마감</span>
+                    <div>
+                      <p className="font-medium text-gray-900 text-sm">{task.task_name}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{task.assignee_name}</p>
+                    </div>
+                  </div>
+                ))}
+              </>
             )}
           </div>
         </div>
@@ -176,26 +217,44 @@ export function Dashboard() {
             <CheckCircle2 className={`w-5 h-5 ${theme.textAccent}`} />
             <h2 className="text-lg font-semibold text-gray-900">업무 현황</h2>
           </div>
-          <div className="space-y-3">
-            {todayTasks.length === 0 ? (
-              <p className="text-sm text-gray-400">업무 데이터가 없습니다.</p>
-            ) : (
-              todayTasks.map(task => (
-                <div key={task.id}>
-                  <div className="flex justify-between items-start mb-1">
-                    <p className="font-medium text-gray-900 text-sm truncate flex-1 mr-2">{task.task_name}</p>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
-                      task.status === "Done" ? "bg-green-100 text-green-700" :
-                      task.status === "In progress" ? "bg-amber-100 text-amber-700" :
-                      "bg-gray-100 text-gray-600"
-                    }`}>
-                      {task.status === "Done" ? "완료" : task.status === "In progress" ? "진행 중" : "대기"}
-                    </span>
-                  </div>
+          {allTasks.length === 0 ? (
+            <p className="text-sm text-gray-400">업무 데이터가 없습니다.</p>
+          ) : (
+            <>
+              {/* 상태별 집계 */}
+              <div className="grid grid-cols-3 gap-2 mb-4">
+                <div className="text-center rounded-xl bg-gray-50 py-2">
+                  <p className="text-lg font-bold text-gray-600">{statusCount.todo}</p>
+                  <p className="text-[11px] text-gray-500">진행 전</p>
                 </div>
-              ))
-            )}
-          </div>
+                <div className="text-center rounded-xl bg-amber-50 py-2">
+                  <p className="text-lg font-bold text-amber-600">{statusCount.inProgress}</p>
+                  <p className="text-[11px] text-amber-600">진행 중</p>
+                </div>
+                <div className="text-center rounded-xl bg-green-50 py-2">
+                  <p className="text-lg font-bold text-green-600">{statusCount.done}</p>
+                  <p className="text-[11px] text-green-600">완료</p>
+                </div>
+              </div>
+              {/* 미완료 업무 목록 */}
+              <div className="space-y-2">
+                {activeTasks.length === 0 ? (
+                  <p className="text-sm text-green-600 font-medium">🎉 모든 업무를 완료했어요!</p>
+                ) : (
+                  activeTasks.map(task => (
+                    <div key={task.id} className="flex justify-between items-center">
+                      <p className="font-medium text-gray-800 text-sm truncate flex-1 mr-2">{task.task_name}</p>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
+                        task.status === "In progress" ? "bg-amber-100 text-amber-700" : "bg-gray-100 text-gray-600"
+                      }`}>
+                        {task.status === "In progress" ? "진행 중" : "진행 전"}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Team Members */}

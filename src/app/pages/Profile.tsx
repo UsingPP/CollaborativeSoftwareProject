@@ -82,14 +82,24 @@ export function Profile() {
                                         avg_creativity : "",
                                         total_evaluations : "",
                                         });
+  // 별점으로 표시할 5개 세부 평가 항목 (총합/평가 횟수는 별도 계산)
   const catagoryMap = {
     avg_participation : "참여도",
     avg_responsibility : "책임감",
     avg_communication : "소통",
     avg_collaboration : "협업",
     avg_creativity : "창의성",
-    total_evaluations : "총합",
   }
+
+  // 총합(종합 점수)은 5개 항목 평균으로 계산한다. (기존엔 '평가 횟수'를 별점으로 잘못 표시)
+  const scoreKeys = ["avg_participation", "avg_responsibility", "avg_communication", "avg_collaboration", "avg_creativity"] as const;
+  const scoreValues = scoreKeys
+    .map((k) => parseFloat(String(info[k as keyof typeof info] ?? "")))
+    .filter((v) => !isNaN(v) && v > 0);
+  const overallAvg = scoreValues.length > 0
+    ? scoreValues.reduce((a, b) => a + b, 0) / scoreValues.length
+    : 0;
+  const totalEvaluations = parseInt(String(info.total_evaluations ?? "0"), 10) || 0;
 
   const [editForm, setEditForm] = useState(info);
 
@@ -216,7 +226,20 @@ export function Profile() {
 
             {/* Evaluations */}
             <div>
-              <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-3">평가</h2>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-semibold text-slate-500 uppercase tracking-wider">평가</h2>
+                <span className="text-xs text-slate-400">총 {totalEvaluations}회 평가 받음</span>
+              </div>
+
+              {/* 종합 점수 (5개 항목 평균) */}
+              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-100 mb-3 flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-semibold text-blue-600 mb-1.5">종합 점수 (총합)</p>
+                  {renderStars(String(overallAvg))}
+                </div>
+                <span className="text-2xl font-bold text-blue-700">{overallAvg.toFixed(1)}<span className="text-sm font-medium text-blue-400"> / 5</span></span>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {Object.entries(catagoryMap).map(([engKey, korLabel]) => {
                   // info 객체에서 영어 키(engKey)로 점수를 찾아옵니다.

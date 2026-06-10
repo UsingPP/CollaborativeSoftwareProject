@@ -39,7 +39,7 @@ const SignUpFuction = async (req_data : any, dispatch: any) => {
   try{
     const res = await api.post(`/api/auth/signup`,req_data);
     if (res.status === 201 && res.data.access_token) {
-      dispatch(login({ user_id: res.data.user_id, token: res.data.access_token }));
+      dispatch(login({ user_id: res.data.user_id, token: res.data.access_token, refresh_token: res.data.refresh_token }));
       return 1;
     }
     return -1;
@@ -54,7 +54,7 @@ const logInFunction = async (dispatch: any, user_id : string, password : string)
     if ( res.data.access_token ) {
         const token = res.data.access_token;
         const user = res.data.user_id;
-        await dispatch(login({ user_id : user, token : token }));
+        await dispatch(login({ user_id : user, token : token, refresh_token: res.data.refresh_token }));
         return 1;
     }
     return -1;
@@ -740,6 +740,85 @@ export function MainPage() {
           </button>
         </div>
       </section>
+
+      {/* 로그인 시: 내가 활동 중인 팀을 한눈에 */}
+      {isLoggedIn && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 -mt-8">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="text-2xl font-bold text-gray-900">내가 활동 중인 팀</h2>
+          </div>
+
+          {isLoadding ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[0, 1, 2].map(i => (
+                <div key={i} className="bg-white rounded-3xl shadow-sm border border-blue-50 p-6 animate-pulse h-52" />
+              ))}
+            </div>
+          ) : myTeams.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-blue-200 p-12 text-center shadow-sm">
+              <div className="text-4xl mb-3">🐻</div>
+              <p className="text-gray-500 font-medium">아직 활동 중인 팀이 없어요.</p>
+              <p className="text-sm text-gray-400 mt-1">위의 '팀 찾기' 또는 '팀 만들기'로 팀 프로젝트를 시작해보세요.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {myTeams.map((team) => {
+                const t = team as any;
+                const progress = typeof t.progress === "number" ? t.progress : 0;
+                const memberCount = t.member_count ?? 0;
+                const ended = team.status === "종료";
+                return (
+                  <Link
+                    key={team.id}
+                    to={`/team/${team.id}`}
+                    onClick={() => setSelectedTeam(team)}
+                    className="bg-white rounded-3xl shadow-sm hover:shadow-lg border border-blue-50 p-6 transition-all hover:-translate-y-0.5"
+                  >
+                    <div className="flex items-start justify-between mb-1">
+                      <h3 className="text-lg font-bold text-gray-900 truncate mr-2">{team.team_name}</h3>
+                      <span className={`shrink-0 text-xs px-2.5 py-1 rounded-full font-medium ${ended ? "bg-gray-100 text-gray-500" : "bg-green-100 text-green-700"}`}>
+                        {ended ? "종료" : "진행중"}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-500 mb-4">{team.subject_name}</p>
+
+                    {/* 진행률 */}
+                    <div className="mb-4">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-sm text-gray-600">진행률</span>
+                        <span className="text-sm font-bold text-blue-600">{progress}%</span>
+                      </div>
+                      <div className="w-full bg-blue-50 rounded-full h-2.5">
+                        <div className="bg-gradient-to-r from-blue-600 to-indigo-500 h-2.5 rounded-full transition-all" style={{ width: `${progress}%` }} />
+                      </div>
+                    </div>
+
+                    {/* 팀원 */}
+                    <div className="mb-4">
+                      <p className="text-sm text-gray-600 mb-1.5">팀원</p>
+                      <div className="flex items-center">
+                        {Array.from({ length: Math.min(memberCount, 5) }).map((_, i) => (
+                          <div key={i} className="w-7 h-7 -ml-1.5 first:ml-0 rounded-full bg-gradient-to-br from-blue-500 to-indigo-500 border-2 border-white flex items-center justify-center text-white text-[10px] font-semibold">
+                            <User className="w-3.5 h-3.5" />
+                          </div>
+                        ))}
+                        {memberCount > 5 && <span className="ml-2 text-xs text-gray-400">+{memberCount - 5}</span>}
+                        {memberCount === 0 && <span className="text-xs text-gray-400">팀원 정보 없음</span>}
+                      </div>
+                    </div>
+
+                    {/* 마감 */}
+                    <div className="flex items-center gap-1.5 text-sm text-gray-500 pt-3 border-t border-gray-50">
+                      <Calendar className="w-4 h-4" />
+                      마감: {team.deadline ?? "-"}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
 
       {/* Footer */}

@@ -3,6 +3,8 @@ import { Star } from "lucide-react";
 import api from "../store/api";
 import { useParams } from "react-router";
 import { useTheme } from "../contexts/ThemeContext";
+import { swrLoad } from "../store/dataCache";
+import { cacheKeys, fetchEvalStatus, fetchMyEvals } from "../store/resources";
 
 interface EvaluationForm {
   evaluatee_id: string,
@@ -59,6 +61,18 @@ const fetchMyTeamMateList = async (team_id: string | undefined) => {
   }
 };
 
+// 내가 이 팀에서 제출한 평가 목록을 DB에서 불러온다.
+const fetchMyEvaluations = async (team_id: string | undefined) => {
+  if (team_id === undefined) { return []; }
+  try {
+    const res = await api.get(`/api/teams/${team_id}/evaluations/me`);
+    return Array.isArray(res.data) ? res.data : [];
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+};
+
 export function Evaluation() {
 
   const team_id = useParams().teamId;
@@ -66,8 +80,12 @@ export function Evaluation() {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | undefined>(undefined);
 
-  const [evaluationform, setEvaluationForm] = useState<EvaluationForm | null>(null);
   const [comment, setComment] = useState("");
+
+  // 내가 이 팀에서 제출한 평가들 (DB에서 로드) — evaluatee_id(string) -> 평가 내용
+  const [myEvals, setMyEvals] = useState<Record<string, any>>({});
+
+  const isEvaluated = (m: TeamMember | undefined) => !!m?.evaluated;
 
   const evaluationCriteria = [
     { id: "score_participation", name: "참여도", description: "팀 활동에 얼마나 적극적으로 참여했는가" },
@@ -89,8 +107,54 @@ export function Evaluation() {
     setRatings({ ...ratings, [criteriaId]: rating });
   };
 
+  const emptyRatings = {
+    "score_participation": 0,
+    "score_responsibility": 0,
+    "score_communication": 0,
+    "score_collaboration": 0,
+    "score_creativity": 0,
+  };
+
+  // 평가할 팀원 카드 클릭: 이미 평가한 팀원이면 DB에서 불러온 내 평가 내용을 폼에 채워 수정할 수 있게 한다.
+  const handleSelectMember = (member: TeamMember) => {
+    setSelectedTeamMember(member);
+    const saved = myEvals[String(member.user_id)];
+    if (saved) {
+      setRatings({
+        score_participation: saved.score_participation ?? 0,
+        score_responsibility: saved.score_responsibility ?? 0,
+        score_communication: saved.score_communication ?? 0,
+        score_collaboration: saved.score_collaboration ?? 0,
+        score_creativity: saved.score_creativity ?? 0,
+      });
+      setComment(saved.comment ?? "");
+    } else {
+      setRatings({ ...emptyRatings });
+      setComment("");
+    }
+  };
+
+  // SWR: 캐시 있으면 즉시 표시 + 백그라운드 재검증 (상태/내 평가 병렬)
+  const loadData = async () => {
+    if (!team_id) return;
+    await Promise.all([
+      swrLoad(cacheKeys.evalStatus(team_id), () => fetchEvalStatus(team_id), setTeamMembers),
+      swrLoad(cacheKeys.myEvals(team_id), () => fetchMyEvals(team_id), setMyEvals),
+    ]);
+  };
+
   const submitEvaluationForm = async () => {
     if (selectedTeamMember === undefined) { return; }
+
+    // 백엔드는 각 항목 1~5점을 요구하므로 모두 선택했는지 확인한다.
+    const scoreVals = [
+      ratings.score_participation, ratings.score_responsibility, ratings.score_communication,
+      ratings.score_collaboration, ratings.score_creativity,
+    ];
+    if (scoreVals.some(v => !v || v < 1)) {
+      alert("모든 평가 항목을 1점 이상으로 선택해주세요.");
+      return;
+    }
 
     const formData: EvaluationForm = {
       evaluatee_id: selectedTeamMember.user_id,
@@ -102,33 +166,18 @@ export function Evaluation() {
       comment: comment
     };
 
-    setEvaluationForm(formData);
+    // 백엔드가 신규 생성/수정(upsert)을 모두 처리한다.
     await evaluateMyProjectTeamMate(team_id, formData);
 
-    setRatings({
-      "score_participation": 0,
-      "score_responsibility": 0,
-      "score_communication": 0,
-      "score_collaboration": 0,
-      "score_creativity": 0,
-    })
-
+    setRatings({ ...emptyRatings });
     setSelectedTeamMember(undefined);
+    setComment("");
 
-    setComment("")
-
-    await getEvaluationTeamMemberList();
-  }
-
-  const getEvaluationTeamMemberList = async () => {
-    const list = await fetchMyTeamMateList(team_id);
-    if (list) {
-      setTeamMembers(list);
-    }
+    await loadData(); // 제출/수정 후 DB에서 다시 불러와 최신 상태 반영
   }
 
   useEffect(() => {
-    getEvaluationTeamMemberList();
+    loadData();
   }, [team_id])
 
   return (
@@ -148,22 +197,20 @@ export function Evaluation() {
             평가할 팀원
           </h2>
           <div className="space-y-3">
-            {teamMembers.map((member) => (
+            {teamMembers.map((member) => {
+              const evaluated = isEvaluated(member);
+              return (
               <div
                 key={member.user_id}
-                onClick={() => {
-                  if (!member.evaluated) {
-                    setSelectedTeamMember(member);
-                  }
-                }}
-                className={`bg-white rounded-3xl shadow-md p-4 transition-all border ${member.evaluated ? "opacity-60 cursor-not-allowed border-gray-100" : "cursor-pointer hover:shadow-lg border-slate-200"
+                onClick={() => handleSelectMember(member)}
+                className={`bg-white rounded-3xl shadow-md p-4 transition-all border cursor-pointer hover:shadow-lg ${evaluated ? "border-gray-100" : "border-slate-200"
                   } ${selectedTeamMember?.user_id === member.user_id
                     ? theme.ringSelected + " shadow-lg"
                     : ""
                   }`}
               >
                 <div className="flex items-center gap-3 mb-3">
-                  <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-semibold shadow-md ${member.evaluated ? "bg-gray-300" : theme.gradientBg
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-semibold shadow-md ${evaluated ? "bg-gray-400" : theme.gradientBg
                     }`}>
                     {member.user_name.charAt(0)}
                   </div>
@@ -176,18 +223,17 @@ export function Evaluation() {
                 </div>
 
                 <button
-                  disabled={member.evaluated}
-                  className={`w-full px-4 py-2 rounded-full transition-all font-medium ${member.evaluated
-                    ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                  className={`w-full px-4 py-2 rounded-full transition-all font-medium ${evaluated
+                    ? "bg-green-50 text-green-700 hover:bg-green-100"
                     : selectedTeamMember?.user_id === member.user_id
                       ? `${theme.btn} text-white shadow-md`
                       : `${theme.bgLight} ${theme.textDark} ${theme.hoverBg}`
                     }`}
                 >
-                  {member.evaluated ? "평가 완료" : "평가하기"}
+                  {evaluated ? "평가 완료 · 보기/수정" : "평가하기"}
                 </button>
               </div>
-            ))}
+            );})}
           </div>
         </div>
 
@@ -195,9 +241,14 @@ export function Evaluation() {
         <div className="lg:col-span-2">
           {selectedTeamMember ? (
             <div className="bg-white rounded-3xl shadow-md p-6 border border-slate-200">
-              <h2 className="text-lg font-semibold text-gray-900 mb-6">
-                {teamMembers.find((m) => m.user_id === selectedTeamMember?.user_id)?.user_name} 평가
-              </h2>
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-lg font-semibold text-gray-900">
+                  {teamMembers.find((m) => m.user_id === selectedTeamMember?.user_id)?.user_name} 평가
+                  {isEvaluated(selectedTeamMember) && (
+                    <span className="ml-2 text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full font-medium align-middle">평가 완료 · 수정 가능</span>
+                  )}
+                </h2>
+              </div>
 
               {/* Rating Criteria */}
               <div className="space-y-6 mb-6">
@@ -250,7 +301,7 @@ export function Evaluation() {
               <button
                 onClick={() => { submitEvaluationForm(); }}
                 className={`w-full px-6 py-3 ${theme.btn} text-white rounded-full transition-all shadow-md`}>
-                평가 제출
+                {isEvaluated(selectedTeamMember) ? "평가 수정 저장" : "평가 제출"}
               </button>
             </div>
           ) : (
